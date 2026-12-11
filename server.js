@@ -199,6 +199,32 @@ app.get('/api/search', async (req, res) => {
   }
 });
 
+app.get('/api/menu', async (_req, res) => {
+  try {
+    const response = await fetch(`${apiRoot}/wp-json/wp/v2/navigation?per_page=100`, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error(`WordPress navigation returned ${response.status}`);
+    const menus = await response.json();
+    const menu = menus.find(item => /primary/i.test(item.title?.rendered || item.slug || ''))
+      || menus.find(item => /main[- ]menu/i.test(`${item.title?.rendered || ''} ${item.slug || ''}`))
+      || menus[0];
+    if (!menu) return res.json({ items: [], source: 'wordpress' });
+    const html = menu.content?.rendered || '';
+    const items = [...html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)]
+      .map(([, url, labelHtml]) => ({
+        label: labelHtml.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&#0*39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim(),
+        url,
+        path: (() => { try { return new URL(url, apiRoot).pathname; } catch { return '/'; } })(),
+        internal: (() => { try { return new URL(url, apiRoot).origin === apiRoot; } catch { return false; } })(),
+      }))
+      .filter(item => item.label && item.url);
+    res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
+    res.json({ items, menu: menu.title?.rendered || menu.slug, source: 'wordpress' });
+  } catch (error) {
+    console.error('WordPress navigation sync failed:', error.message);
+    res.status(502).json({ error: 'WordPress navigation is temporarily unavailable.' });
+  }
+});
+
 app.post('/api/orders', async (req, res) => {
   if (!key || !secret) return res.status(503).json({ error: 'WooCommerce API credentials are not configured.' });
   const { customer, line_items, payment_method, create_account, password } = req.body || {};

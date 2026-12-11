@@ -22,7 +22,7 @@ function Brand({ footer = false }) {
   </a>;
 }
 
-function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccount, onOpenProduct }) {
+function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccount, onOpenProduct, wordpressMenu }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
@@ -55,7 +55,17 @@ function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccou
   const searchResults = (mobile = false) => searchFocused && query.trim().length >= 2 && <div className={`search-results ${mobile ? 'search-results--mobile' : ''}`} role="listbox" aria-label="Product suggestions">
     {searchBusy ? <div className="search-result-message">Searching the store…</div> : suggestions.length ? suggestions.map((product, index) => <button type="button" role="option" aria-selected={activeSuggestion === index} key={product.id} className={`search-result ${activeSuggestion === index ? 'is-active' : ''}`} onMouseDown={event => event.preventDefault()} onClick={() => chooseSuggestion(product)}><img src={product.images?.[0]?.src || FALLBACK_PHOTO} alt=""/><span><b>{product.name}</b><small>{product.categories?.[0]?.name || 'Gadget Finity'}</small></span><strong>{money(product.price) || 'Ask us'}</strong></button>) : <div className="search-result-message">No matching products found.</div>}
   </div>;
-  const navItems = [['Home', 'home'], ['Shop all', 'shop'], ['Categories', 'categories'], ['Deals', 'deals'], ['Our story', 'story']];
+  const fallbackNavItems = [['Home', 'home'], ['Shop all', 'shop'], ['Categories', 'categories'], ['Deals', 'deals'], ['Our story', 'story']];
+  const navItems = wordpressMenu?.length ? wordpressMenu.map(item => {
+    const label = item.label;
+    const normalized = label.toLowerCase();
+    const id = /home/.test(normalized) ? 'home' : /categor/.test(normalized) ? 'categories' : /deal|offer/.test(normalized) ? 'deals' : /story|about/.test(normalized) ? 'story' : /shop|product/.test(normalized) ? 'shop' : normalized.replace(/[^a-z0-9]+/g, '-');
+    const localPath = item.internal && (item.path === '/' || /product-category/.test(item.path) || ['home','categories','deals','story','shop'].includes(id));
+    const href = localPath
+      ? (item.path === '/' ? '#home' : /product-category/.test(item.path) ? '#categories' : `#${id}`)
+      : item.url;
+    return { label, id, href, external: !localPath };
+  }) : fallbackNavItems.map(([label, id]) => ({ label, id, href: `#${id}`, external: false }));
   return <>
     <div className="announcement" aria-label="Good tech. Free delivery on orders over ৳ 5,000"><div className="announcement-track"><div className="announcement-copy"><span>Good tech. Good days.</span><span className="announce-dot" /> Free delivery on orders over ৳ 5,000 <a href="#shop">Find your next favourite <ArrowUpRight size={12} /></a><span className="announcement-separator">✳</span></div><div className="announcement-copy" aria-hidden="true"><span>Good tech. Good days.</span><span className="announce-dot" /> Free delivery on orders over ৳ 5,000 <a href="#shop" tabIndex={-1}>Find your next favourite <ArrowUpRight size={12} /></a><span className="announcement-separator">✳</span></div></div></div>
     <header className="header" id="home">
@@ -72,7 +82,7 @@ function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccou
       </div>
       {searchOpen && <div className="mobile-search-wrap wrap"><div className="mobile-search"><Search size={18}/><input autoFocus value={query} onFocus={() => setSearchFocused(true)} onBlur={() => setTimeout(() => setSearchFocused(false), 140)} onKeyDown={searchKeyDown} onChange={e => setQuery(e.target.value)} placeholder="Search gadgets, brands, and more"/><button onClick={() => {setSearchOpen(false);setSearchFocused(false);}} aria-label="Close search"><X size={18}/></button></div>{searchResults(true)}</div>}
       <nav className={`nav wrap ${menuOpen ? 'nav--open' : ''}`}>
-        {navItems.map(([name, id]) => <a key={id} className={active === id ? 'active' : ''} href={`#${id}`} onClick={() => {setActive(id); setMenuOpen(false);}}>{name}{id === 'categories' && <ChevronDown size={12}/>}</a>)}
+        {navItems.map((item, index) => <a key={`${item.id}-${index}`} className={active === item.id ? 'active' : ''} href={item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noreferrer' : undefined} onClick={() => {if (!item.external) setActive(item.id); setMenuOpen(false);}}>{item.label}{item.id === 'categories' && <ChevronDown size={12}/>}</a>)}
         <span className="nav-spacer"/><span className="nav-note"><span/> Curated for your kind of day</span>
       </nav>
     </header>
@@ -171,6 +181,7 @@ function ProductModal({ product, close, addToCart }) {
 
 function App() {
   const [catalog, setCatalog] = useState({products:[],categories:[]});
+  const [wordpressMenu, setWordpressMenu] = useState(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('All');
@@ -185,6 +196,7 @@ function App() {
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState('');
   useEffect(() => { fetch('/api/products').then(r=>{if(!r.ok)throw new Error();return r.json();}).then(data=>{setCatalog(data);if(window.location.pathname.startsWith('/product/')){const slug=decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1));setSelectedProduct(data.products.find(p=>p.slug===slug||String(p.id)===slug)||null);}}).catch(()=>{}).finally(()=>setLoading(false)); }, []);
+  useEffect(() => { fetch('/api/menu').then(response=>{if(!response.ok)throw new Error();return response.json();}).then(data=>setWordpressMenu(data.items||[])).catch(()=>setWordpressMenu([])); }, []);
   useEffect(()=>{fetch('/api/account/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(data=>{if(data?.customer)setUser(data.customer)}).catch(()=>{});},[]);
   useEffect(() => { localStorage.setItem('gf-cart',JSON.stringify(cart)); },[cart]);
   useEffect(() => { const open=e=>openProduct(e.detail); window.addEventListener('gf-open-product',open); return ()=>window.removeEventListener('gf-open-product',open); },[]);
@@ -206,7 +218,7 @@ function App() {
   const scrollShop = () => {document.querySelector('#shop')?.scrollIntoView({behavior:'smooth'}); setActive('shop');};
   const chooseCategory = label => {setSelected(label);setActive('categories');};
   return <div className="app-shell">
-    <Header cartCount={cartCount} active={active} setActive={setActive} query={query} setQuery={setQuery} onCart={()=>setDrawerOpen(true)} onAccount={goAccount} onOpenProduct={openProduct}/>
+    <Header cartCount={cartCount} active={active} setActive={setActive} query={query} setQuery={setQuery} onCart={()=>setDrawerOpen(true)} onAccount={goAccount} onOpenProduct={openProduct} wordpressMenu={wordpressMenu}/>
     {page==='home'&&<main>
       <div className="hero-wrap wrap"><Hero/></div>
       <div className="wrap"><ServiceStrip/><Categories active={selected} setActive={chooseCategory}/>

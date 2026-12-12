@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -7,7 +8,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 // Load a local .env file without relying on Node's newer --env-file CLI flag.
 // Hosting platforms can still provide these values directly in their settings.
 try {
-  const envFile = await readFile(new URL('./.env', import.meta.url), 'utf8');
+  const envFile = readFileSync(new URL('./.env', import.meta.url), 'utf8');
   for (const line of envFile.split(/\r?\n/)) {
     const entry = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
     if (!entry || Object.hasOwn(process.env, entry[1])) continue;
@@ -21,7 +22,7 @@ try {
 const app = express();
 const root = path.dirname(fileURLToPath(import.meta.url));
 const storefrontConfigPath = path.join(root, 'storefront-config.json');
-const defaultStorefrontConfig = JSON.parse(await readFile(storefrontConfigPath, 'utf8'));
+const defaultStorefrontConfig = JSON.parse(readFileSync(storefrontConfigPath, 'utf8'));
 const apiRoot = (process.env.WC_STORE_URL || 'https://admin.gadgetfinity.store').replace(/\/$/, '');
 const key = process.env.WC_CONSUMER_KEY;
 const secret = process.env.WC_CONSUMER_SECRET;

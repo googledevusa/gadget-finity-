@@ -4,6 +4,20 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 
+// Load a local .env file without relying on Node's newer --env-file CLI flag.
+// Hosting platforms can still provide these values directly in their settings.
+try {
+  const envFile = await readFile(new URL('./.env', import.meta.url), 'utf8');
+  for (const line of envFile.split(/\r?\n/)) {
+    const entry = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+    if (!entry || Object.hasOwn(process.env, entry[1])) continue;
+    const value = entry[2].replace(/^(['"])(.*)\1$/, '$2');
+    process.env[entry[1]] = value;
+  }
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+}
+
 const app = express();
 const root = path.dirname(fileURLToPath(import.meta.url));
 const storefrontConfigPath = path.join(root, 'storefront-config.json');
@@ -16,6 +30,8 @@ const adminSessions = new Map();
 const adminLoginFailures = new Map();
 
 app.use(express.json({ limit: '32kb' }));
+
+app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 
 const wooAuth = () => `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`;
 const readAdminSession = req => {

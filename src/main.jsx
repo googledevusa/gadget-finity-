@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import {
   ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, Check, Facebook, Instagram,
   ChevronDown, ChevronRight, CircleUserRound, Headphones, Heart, Laptop,
-  MapPin, Menu, MessageCircle, PackageCheck, Search, ShieldCheck, ShoppingBag, ShoppingCart,
+  MapPin, Menu, PackageCheck, Search, ShieldCheck, ShoppingBag, ShoppingCart,
   Sparkles, Truck, X,
 } from 'lucide-react';
 import { categories as categoryList, features } from './data.js';
@@ -215,7 +215,7 @@ function Footer({ config }) {
 
 function WhatsAppFloat() {
   return <a className="whatsapp-float" href="https://wa.me/8801959130037?text=Hi%20Gadget%20Finity%2C%20I%20need%20help." target="_blank" rel="noreferrer" aria-label="Chat with Gadget Finity on WhatsApp">
-    <MessageCircle size={23} strokeWidth={2.3}/>
+    <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="currentColor" d="M16.04 3.2A12.72 12.72 0 0 0 5.1 22.42L3.3 28.8l6.54-1.72a12.8 12.8 0 0 0 6.18 1.58h.01A12.73 12.73 0 0 0 16.04 3.2Zm-.01 23.3h-.01a10.6 10.6 0 0 1-5.4-1.48l-.39-.23-3.88 1.02 1.04-3.78-.26-.4a10.58 10.58 0 1 1 8.9 4.87Zm5.81-7.93c-.32-.16-1.89-.93-2.18-1.04-.29-.1-.5-.16-.71.16-.21.32-.82 1.04-1 1.25-.19.21-.37.24-.69.08-.32-.16-1.35-.5-2.57-1.59-.95-.85-1.59-1.9-1.77-2.22-.18-.32-.02-.49.14-.65.14-.14.32-.37.48-.55.16-.18.21-.32.32-.53.1-.21.05-.4-.03-.56-.08-.16-.71-1.72-.98-2.35-.26-.61-.52-.53-.71-.54h-.61c-.21 0-.55.08-.84.4-.29.32-1.1 1.08-1.1 2.64s1.13 3.07 1.29 3.28c.16.21 2.22 3.39 5.37 4.76.75.32 1.33.52 1.79.66.75.24 1.43.2 1.97.12.6-.09 1.89-.77 2.16-1.51.26-.74.26-1.38.18-1.51-.08-.14-.29-.22-.61-.38Z"/></svg>
   </a>;
 }
 

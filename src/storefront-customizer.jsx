@@ -17,10 +17,15 @@ export default function StorefrontCustomizer() {
   const [notice,setNotice]=useState('');
 
   useEffect(()=>{
-    Promise.all([
-      fetch('/api/store-config').then(safeError),
-      fetch('/api/products').then(safeError),
-    ]).then(([settings,catalog])=>{setConfig(settings);setCategories(catalog.categories||[]);}).catch(reason=>setError(reason.message)).finally(()=>setLoading(false));
+    let active=true;
+    fetch('/api/store-config').then(safeError)
+      .then(settings=>{if(active)setConfig(settings);})
+      .catch(reason=>{if(active)setError(`Store settings could not be loaded: ${reason.message}`);})
+      .finally(()=>{if(active)setLoading(false);});
+    fetch('/api/products').then(safeError)
+      .then(catalog=>{if(active)setCategories(catalog.categories||[]);})
+      .catch(reason=>{if(active)setError(current=>current?`${current} WooCommerce categories are unavailable: ${reason.message}`:`WooCommerce categories are unavailable: ${reason.message}`);});
+    return()=>{active=false;};
   },[]);
 
   const setHero=(key,value)=>setConfig(current=>({...current,hero:{...current.hero,[key]:value}}));

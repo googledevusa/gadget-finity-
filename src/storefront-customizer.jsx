@@ -4,7 +4,17 @@ import defaults from '../storefront-config.json';
 import './storefront-customizer.css';
 
 const sectionDefaults = () => ({ id:`section-${Date.now().toString(36)}`,title:'New arrivals',accent:'to love.',eyebrow:'FRESH FROM THE STORE',note:'Discover the latest finds.',categoryId:'',layout:'rail',sort:'menu_order',limit:8,offset:0 });
-const safeError = async response => { const data=await response.json().catch(()=>({})); if(!response.ok)throw new Error(data.error||'Could not complete that request.'); return data; };
+const safeError = async response => {
+  const contentType=response.headers.get('content-type')||'';
+  const data=contentType.includes('application/json')?await response.json().catch(()=>({})):{};
+  if(!response.ok){
+    if(data.error)throw new Error(data.error);
+    if(response.status===503)throw new Error('The Gadget Finity API is unavailable (HTTP 503). Restart or redeploy the Node.js app in Hostinger hPanel, then check Runtime logs.');
+    throw new Error(`The request failed (HTTP ${response.status}).`);
+  }
+  if(!contentType.includes('application/json'))throw new Error('The API returned a webpage instead of JSON. Check the Hostinger Node.js app connection.');
+  return data;
+};
 
 export default function StorefrontCustomizer() {
   const [config,setConfig]=useState(defaults);

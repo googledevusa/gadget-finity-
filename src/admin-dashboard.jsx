@@ -9,8 +9,14 @@ const displayStatus = value => String(value || '').replace(/-/g,' ').replace(/\b
 
 async function api(url, options = {}) {
   const response = await fetch(url, { credentials:'same-origin', ...options, headers:{ ...(options.body ? {'Content-Type':'application/json'} : {}), ...(options.headers || {}) } });
-  const data = await response.json().catch(()=>({}));
-  if (!response.ok) throw new Error(data.error || 'The admin request could not be completed.');
+  const contentType=response.headers.get('content-type')||'';
+  const data=contentType.includes('application/json')?await response.json().catch(()=>({})):{};
+  if (!response.ok) {
+    if(data.error)throw new Error(data.error);
+    if(response.status===503)throw new Error('The admin service is unavailable (HTTP 503). Hostinger is not reaching the Node.js API. Restart or redeploy the Gadget Finity Node.js app in hPanel, then check its Runtime logs.');
+    throw new Error(`The admin request failed (HTTP ${response.status}). Please try again.`);
+  }
+  if(!contentType.includes('application/json'))throw new Error('The admin API returned a webpage instead of JSON. Check that the live domain is connected to the Express app.');
   return data;
 }
 
@@ -35,7 +41,7 @@ export default function AdminDashboard() {
   const loadProducts=useCallback(async(term='')=>{const data=await api(`/api/admin/products?search=${encodeURIComponent(term)}`);setProducts(data.products||[]);setProductTotal(data.total||0);},[]);
   const loadOrders=useCallback(async()=>{const data=await api('/api/admin/orders');setOrders(data.orders||[]);setOrderTotal(data.total||0);},[]);
 
-  useEffect(()=>{api('/api/admin/session').then(data=>{setLoggedIn(data.loggedIn);if(data.loggedIn)loadOverview().catch(reason=>setError(reason.message));}).catch(()=>{}).finally(()=>setChecking(false));},[loadOverview]);
+  useEffect(()=>{let active=true;api('/api/admin/session').then(data=>{if(!active)return;setLoggedIn(data.loggedIn);if(data.loggedIn)loadOverview().catch(reason=>{if(active)setError(reason.message);});}).catch(reason=>{if(active)setError(reason.message);}).finally(()=>{if(active)setChecking(false);});return()=>{active=false;};},[loadOverview]);
   useEffect(()=>{if(!loggedIn)return;setError('');if(tab==='products')loadProducts(search).catch(reason=>setError(reason.message));if(tab==='orders')loadOrders().catch(reason=>setError(reason.message));},[loggedIn,tab,loadProducts,loadOrders]);
 
   const login=async event=>{event.preventDefault();setBusy(true);setError('');try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({password})});setLoggedIn(true);setPassword('');await loadOverview();}catch(reason){setError(reason.message);}finally{setBusy(false);}};

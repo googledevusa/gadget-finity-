@@ -41,7 +41,7 @@ function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccou
     const timer = setTimeout(async () => {
       setSearchBusy(true);
       try {
-        const response = await fetch(`/api/search?q=${encodeURIComponent(term)}`);
+        const response = await fetch(`/gf-api/search?q=${encodeURIComponent(term)}`);
         const data = await response.json();
         if (active) setSuggestions(data.products || []);
       } catch { if (active) setSuggestions([]); }
@@ -254,8 +254,8 @@ function App() {
   const [user, setUser] = useState(null);
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState('');
-  useEffect(() => { fetch('/api/products').then(r=>{if(!r.ok)throw new Error();return r.json();}).then(data=>{setCatalog(data);if(window.location.pathname.startsWith('/product/')){const slug=decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1));setSelectedProduct(data.products.find(p=>p.slug===slug||String(p.id)===slug)||null);}}).catch(()=>{}).finally(()=>setLoading(false)); }, []);
-  useEffect(() => { fetch('/api/store-config').then(response=>response.ok?response.json():null).then(config=>{if(config)setStoreConfig({...defaultStoreConfig,...config,site:{...defaultStoreConfig.site,...(config.site||{})},navigation:{...defaultStoreConfig.navigation,...(config.navigation||{})}});}).catch(()=>{}); }, []);
+  useEffect(() => { fetch('/gf-api/products').then(r=>{if(!r.ok)throw new Error();return r.json();}).then(data=>{setCatalog(data);if(window.location.pathname.startsWith('/product/')){const slug=decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1));setSelectedProduct(data.products.find(p=>p.slug===slug||String(p.id)===slug)||null);}}).catch(()=>{}).finally(()=>setLoading(false)); }, []);
+  useEffect(() => { fetch('/gf-api/store-config').then(response=>response.ok?response.json():null).then(config=>{if(config)setStoreConfig({...defaultStoreConfig,...config,site:{...defaultStoreConfig.site,...(config.site||{})},navigation:{...defaultStoreConfig.navigation,...(config.navigation||{})}});}).catch(()=>{}); }, []);
   useEffect(() => {
     const site=storeConfig.site||{};
     document.title=site.title||'Gadget Finity — Tech for every day';
@@ -266,7 +266,7 @@ function App() {
     setMeta('meta[property="og:description"]','property',site.metaDescription||site.description||'');
     let icon=document.head.querySelector('link[rel="icon"]');if(!icon){icon=document.createElement('link');icon.rel='icon';document.head.appendChild(icon);}icon.href=site.faviconUrl||site.logoUrl||`${import.meta.env.BASE_URL}assets/gadget-finity-logo.png`;
   },[storeConfig.site]);
-  useEffect(()=>{fetch('/api/account/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(data=>{if(data?.customer)setUser(data.customer)}).catch(()=>{});},[]);
+  useEffect(()=>{fetch('/gf-api/account/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(data=>{if(data?.customer)setUser(data.customer)}).catch(()=>{});},[]);
   useEffect(() => { localStorage.setItem('gf-cart',JSON.stringify(cart)); },[cart]);
   useEffect(() => { const open=e=>openProduct(e.detail); window.addEventListener('gf-open-product',open); return ()=>window.removeEventListener('gf-open-product',open); },[]);
   useEffect(() => { const pop=()=>{const next=pathPage();setPage(next);if(next==='product'){const slug=decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1));setSelectedProduct(catalog.products.find(p=>p.slug===slug||String(p.id)===slug)||null);}if(next==='category')setCategorySlug(decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1)||''));if(next==='policy')setPolicySlug(decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1)||''));window.scrollTo(0,0);};window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop);},[catalog.products]);

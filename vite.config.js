@@ -9,7 +9,7 @@ export default defineConfig({
     port: vitePort,
     strictPort: true,
     proxy: {
-      '/api': {
+      '/gf-api': {
         target: `http://127.0.0.1:${apiPort}`,
         changeOrigin: true,
       },

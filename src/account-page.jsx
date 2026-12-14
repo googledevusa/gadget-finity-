@@ -23,7 +23,7 @@ export default function AccountPage({user,setUser,goHome}) {
     if(!user)return;
     let active=true;
     setOrdersLoading(true);
-    fetch('/api/account/orders',{credentials:'same-origin'}).then(async response=>{
+    fetch('/gf-api/account/orders',{credentials:'same-origin'}).then(async response=>{
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||'Could not load your orders.');
       if(active)setOrders(data.orders||[]);
@@ -34,20 +34,20 @@ export default function AccountPage({user,setUser,goHome}) {
   const login=async event=>{
     event.preventDefault();setBusy(true);setError('');
     try{
-      const response=await fetch('/api/account/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});
+      const response=await fetch('/gf-api/account/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||'Could not sign in.');
       setUser(data.customer);setPassword('');
     }catch(reason){setError(reason.message);}finally{setBusy(false);}
   };
   const logout=async()=>{
-    await fetch('/api/account/logout',{method:'POST',credentials:'same-origin'}).catch(()=>{});
+    await fetch('/gf-api/account/logout',{method:'POST',credentials:'same-origin'}).catch(()=>{});
     setOrders([]);setUser(null);setError('');
   };
   const updateName=async event=>{
     event.preventDefault();setBusy(true);setProfileMessage('');setError('');
     try{
-      const response=await fetch('/api/account/profile',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({first_name:firstName,last_name:lastName})});
+      const response=await fetch('/gf-api/account/profile',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({first_name:firstName,last_name:lastName})});
       const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not update your name.');
       setUser(data.customer);setEditName(false);setProfileMessage('Your name has been updated.');
     }catch(reason){setError(reason.message);}finally{setBusy(false);}
@@ -55,7 +55,7 @@ export default function AccountPage({user,setUser,goHome}) {
   const updatePassword=async event=>{
     event.preventDefault();setBusy(true);setProfileMessage('');setError('');
     try{
-      const response=await fetch('/api/account/password',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:newPassword})});
+      const response=await fetch('/gf-api/account/password',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:newPassword})});
       const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not update your password.');
       setUser(data.customer);setNewPassword('');setProfileMessage('Your password has been updated.');
     }catch(reason){setError(reason.message);}finally{setBusy(false);}

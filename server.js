@@ -262,7 +262,7 @@ const customerView = customer => ({
   billing: customer.billing, shipping: customer.shipping,
 });
 
-app.post('/api/account/login', async (req, res) => {
+app.post('/gf-api/account/login', async (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Enter your email and password.' });
   if (!key || !secret) return res.status(503).json({ error: 'WooCommerce account access is not configured.' });
@@ -297,7 +297,7 @@ app.post('/api/account/login', async (req, res) => {
   }
 });
 
-app.get('/api/account/me', async (req, res) => {
+app.get('/gf-api/account/me', async (req, res) => {
   const session = readSession(req);
   if (!session) return res.status(401).json({ error: 'Sign in to view your account.' });
   try {
@@ -312,7 +312,7 @@ app.get('/api/account/me', async (req, res) => {
   }
 });
 
-app.get('/api/account/orders', async (req, res) => {
+app.get('/gf-api/account/orders', async (req, res) => {
   const session = readSession(req);
   if (!session) return res.status(401).json({ error: 'Sign in to view your orders.' });
   try {
@@ -327,7 +327,7 @@ app.get('/api/account/orders', async (req, res) => {
   }
 });
 
-app.patch('/api/account/profile', async (req, res) => {
+app.patch('/gf-api/account/profile', async (req, res) => {
   const session = readSession(req);
   if (!session) return res.status(401).json({ error: 'Sign in to update your account.' });
   const { first_name, last_name } = req.body || {};
@@ -350,7 +350,7 @@ app.patch('/api/account/profile', async (req, res) => {
   }
 });
 
-app.post('/api/account/password', async (req, res) => {
+app.post('/gf-api/account/password', async (req, res) => {
   const session = readSession(req);
   if (!session) return res.status(401).json({ error: 'Sign in to change your password.' });
   const { password } = req.body || {};
@@ -373,16 +373,16 @@ app.post('/api/account/password', async (req, res) => {
   }
 });
 
-app.post('/api/account/logout', (req, res) => {
+app.post('/gf-api/account/logout', (req, res) => {
   const session = readSession(req);
   if (session) accountSessions.delete(session.token);
   res.set('Set-Cookie', 'gf_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
   res.json({ loggedOut: true });
 });
 
-app.get('/api/admin/session', (req, res) => res.json({ loggedIn: Boolean(readAdminSession(req)) }));
+app.get('/gf-api/admin/session', (req, res) => res.json({ loggedIn: Boolean(readAdminSession(req)) }));
 
-app.post('/api/admin/login', (req, res) => {
+app.post('/gf-api/admin/login', (req, res) => {
   const expected = Buffer.from(process.env.GF_ADMIN_PASSWORD || '');
   const supplied = Buffer.from(String(req.body?.password || ''));
   if (!expected.length) return res.status(503).json({ error: 'Admin password is not configured on the server.' });
@@ -402,14 +402,14 @@ app.post('/api/admin/login', (req, res) => {
   res.json({ loggedIn: true });
 });
 
-app.post('/api/admin/logout', (req, res) => {
+app.post('/gf-api/admin/logout', (req, res) => {
   const session = readAdminSession(req);
   if (session) adminSessions.delete(session.token);
   adminCookie(res, '', 0);
   res.json({ loggedIn: false });
 });
 
-app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
+app.get('/gf-api/admin/overview', requireAdmin, async (_req, res) => {
   if (!key || !secret) return res.status(503).json({ error: 'WooCommerce API credentials are not configured.' });
   try {
     const [productsResponse, ordersResponse] = await Promise.all([
@@ -435,7 +435,7 @@ app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
   }
 });
 
-app.get('/api/admin/products', requireAdmin, async (req, res) => {
+app.get('/gf-api/admin/products', requireAdmin, async (req, res) => {
   const page = Math.max(1, Math.min(1000, Number.parseInt(req.query.page, 10) || 1));
   const search = String(req.query.search || '').trim();
   try {
@@ -450,7 +450,7 @@ app.get('/api/admin/products', requireAdmin, async (req, res) => {
   }
 });
 
-app.patch('/api/admin/products/:id', requireAdmin, async (req, res) => {
+app.patch('/gf-api/admin/products/:id', requireAdmin, async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Invalid product ID.' });
   const allowed = ['name', 'regular_price', 'sale_price', 'description', 'status', 'manage_stock', 'stock_quantity'];
   const updates = Object.fromEntries(Object.entries(req.body || {}).filter(([field]) => allowed.includes(field)));
@@ -469,7 +469,7 @@ app.patch('/api/admin/products/:id', requireAdmin, async (req, res) => {
   }
 });
 
-app.post('/api/admin/products', requireAdmin, async (req, res) => {
+app.post('/gf-api/admin/products', requireAdmin, async (req, res) => {
   const name = String(req.body?.name || '').trim();
   if (!name) return res.status(400).json({ error: 'Enter a product name.' });
   const payload = {
@@ -488,7 +488,7 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
   }
 });
 
-app.get('/api/admin/orders', requireAdmin, async (req, res) => {
+app.get('/gf-api/admin/orders', requireAdmin, async (req, res) => {
   const status = String(req.query.status || '').trim();
   try {
     const query = new URLSearchParams({ per_page: '30', page: '1', orderby: 'date', order: 'desc', ...(status ? { status } : {}) });
@@ -502,7 +502,7 @@ app.get('/api/admin/orders', requireAdmin, async (req, res) => {
   }
 });
 
-app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
+app.patch('/gf-api/admin/orders/:id', requireAdmin, async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Invalid order ID.' });
   const allowed = ['pending', 'processing', 'on-hold', 'completed', 'cancelled', 'refunded', 'failed'];
   const status = String(req.body?.status || '');
@@ -518,7 +518,7 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   }
 });
 
-app.get('/api/store-config', async (_req, res) => {
+app.get('/gf-api/store-config', async (_req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
     res.json(await readStorefrontConfig());
@@ -528,7 +528,7 @@ app.get('/api/store-config', async (_req, res) => {
   }
 });
 
-app.put('/api/admin/store-config', requireAdmin, async (req, res) => {
+app.put('/gf-api/admin/store-config', requireAdmin, async (req, res) => {
   try {
     const config = sanitizeStorefrontConfig(req.body);
     if (pocketBaseApiUrl && pocketBaseEmail && pocketBasePassword) {
@@ -548,7 +548,7 @@ app.put('/api/admin/store-config', requireAdmin, async (req, res) => {
   }
 });
 
-app.post('/api/admin/hero-media', requireAdmin, express.raw({ type: ['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm'], limit: '50mb' }), async (req, res) => {
+app.post('/gf-api/admin/hero-media', requireAdmin, express.raw({ type: ['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm'], limit: '50mb' }), async (req, res) => {
   const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   const type = req.headers['content-type'];
   const isImage = type.startsWith('image/');
@@ -575,7 +575,7 @@ app.post('/api/admin/hero-media', requireAdmin, express.raw({ type: ['image/png'
   }
 });
 
-app.post('/api/admin/favicon', requireAdmin, express.raw({ type: ['image/png', 'image/x-icon', 'image/vnd.microsoft.icon'], limit: '1mb' }), async (req, res) => {
+app.post('/gf-api/admin/favicon', requireAdmin, express.raw({ type: ['image/png', 'image/x-icon', 'image/vnd.microsoft.icon'], limit: '1mb' }), async (req, res) => {
   const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   const type = req.headers['content-type'];
   const valid = type === 'image/png'
@@ -595,7 +595,7 @@ app.post('/api/admin/favicon', requireAdmin, express.raw({ type: ['image/png', '
   }
 });
 
-app.post('/api/admin/logo', requireAdmin, express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: '5mb' }), async (req, res) => {
+app.post('/gf-api/admin/logo', requireAdmin, express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: '5mb' }), async (req, res) => {
   const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   const type = req.headers['content-type'];
   const signatures = {
@@ -617,7 +617,7 @@ app.post('/api/admin/logo', requireAdmin, express.raw({ type: ['image/png', 'ima
   }
 });
 
-app.get('/api/products', async (_req, res) => {
+app.get('/gf-api/products', async (_req, res) => {
   if (!key || !secret) return res.status(503).json({ error: 'WooCommerce API credentials are not configured.' });
   try {
     const auth = Buffer.from(`${key}:${secret}`).toString('base64');
@@ -637,7 +637,7 @@ app.get('/api/products', async (_req, res) => {
   }
 });
 
-app.get('/api/search', async (req, res) => {
+app.get('/gf-api/search', async (req, res) => {
   const search = String(req.query.q || '').trim();
   if (!search) return res.json({ products: [] });
   if (!key || !secret) return res.status(503).json({ error: 'WooCommerce API credentials are not configured.' });
@@ -664,7 +664,7 @@ app.get('/api/search', async (req, res) => {
   }
 });
 
-app.post('/api/orders', async (req, res) => {
+app.post('/gf-api/orders', async (req, res) => {
   if (!key || !secret) return res.status(503).json({ error: 'WooCommerce API credentials are not configured.' });
   const { customer, line_items, payment_method, create_account, password, bkash_sender_phone, bkash_transaction_id } = req.body || {};
   if (!customer?.first_name || !customer?.last_name || !customer?.email || !customer?.phone || !customer?.address_1 || !customer?.city || !Array.isArray(line_items) || !line_items.length) {

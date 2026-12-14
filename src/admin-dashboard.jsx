@@ -13,6 +13,7 @@ async function api(url, options = {}) {
   const data=contentType.includes('application/json')?await response.json().catch(()=>({})):{};
   if (!response.ok) {
     if(data.error)throw new Error(data.error);
+    if(response.status===404)throw new Error('The admin API routes are missing on the live server (HTTP 404). Your password has not been checked. Restart or redeploy the Node.js app in Hostinger hPanel and confirm its startup file is server.js.');
     if(response.status===503)throw new Error('The admin service is unavailable (HTTP 503). Hostinger is not reaching the Node.js API. Restart or redeploy the Gadget Finity Node.js app in hPanel, then check its Runtime logs.');
     throw new Error(`The admin request failed (HTTP ${response.status}). Please try again.`);
   }

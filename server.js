@@ -24,6 +24,12 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const storefrontConfigPath = path.join(root, 'storefront-config.json');
 const defaultStorefrontConfig = JSON.parse(readFileSync(storefrontConfigPath, 'utf8'));
 const apiRoot = (process.env.WC_STORE_URL || 'https://admin.gadgetfinity.store').replace(/\/$/, '');
+const pocketBaseApiUrl = (process.env.POCKETBASE_API_URL || '').replace(/\/$/, '');
+const pocketBaseEmail = process.env.POCKETBASE_SUPERUSER_EMAIL || '';
+const pocketBasePassword = process.env.POCKETBASE_SUPERUSER_PASSWORD || '';
+const pocketBaseCollection = 'gf_storefront_settings';
+let pocketBaseAuth = { token: '', expiresAt: 0 };
+let pocketBaseCollectionReady;
 const key = process.env.WC_CONSUMER_KEY;
 const secret = process.env.WC_CONSUMER_SECRET;
 const accountSessions = new Map();
@@ -53,7 +59,74 @@ const wooFetch = async (endpoint, options = {}) => fetch(`${apiRoot}/wp-json/wc/
   headers: { Authorization: wooAuth(), ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
   signal: options.signal || AbortSignal.timeout(15000),
 });
-const readStorefrontConfig = async () => JSON.parse(await readFile(storefrontConfigPath, 'utf8'));
+const pocketBaseToken = async () => {
+  if (!pocketBaseApiUrl || !pocketBaseEmail || !pocketBasePassword) throw new Error('PocketBase is not configured on the server.');
+  if (pocketBaseAuth.token && pocketBaseAuth.expiresAt > Date.now() + 60_000) return pocketBaseAuth.token;
+  const response = await fetch(`${pocketBaseApiUrl}/collections/_superusers/auth-with-password`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identity: pocketBaseEmail, password: pocketBasePassword }), signal: AbortSignal.timeout(15000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.token) throw new Error(`PocketBase authentication failed (${response.status}).`);
+  pocketBaseAuth = { token: data.token, expiresAt: Date.now() + 10 * 60 * 1000 };
+  return data.token;
+};
+const pocketBaseFetch = async (endpoint, options = {}) => {
+  const token = await pocketBaseToken();
+  return fetch(`${pocketBaseApiUrl}${endpoint}`, {
+    ...options,
+    headers: { Authorization: token, ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
+    signal: options.signal || AbortSignal.timeout(15000),
+  });
+};
+const ensurePocketBaseCollection = async () => {
+  if (!pocketBaseCollectionReady) pocketBaseCollectionReady = (async () => {
+    const existing = await pocketBaseFetch(`/collections/${pocketBaseCollection}`);
+    if (existing.ok) return;
+    if (existing.status !== 404) throw new Error(`PocketBase collection lookup failed (${existing.status}).`);
+    const response = await pocketBaseFetch('/collections', {
+      method: 'POST', body: JSON.stringify({
+        name: pocketBaseCollection, type: 'base',
+        listRule: null, viewRule: null, createRule: null, updateRule: null, deleteRule: null,
+        fields: [
+          { name: 'key', type: 'text', required: true, min: 1, max: 80 },
+          { name: 'value', type: 'json', required: true },
+        ],
+        indexes: ['CREATE UNIQUE INDEX `idx_gf_storefront_settings_key` ON `gf_storefront_settings` (`key`)'],
+      }),
+    });
+    if (!response.ok) throw new Error(`PocketBase collection creation failed (${response.status}).`);
+  })().catch(error => { pocketBaseCollectionReady = null; throw error; });
+  return pocketBaseCollectionReady;
+};
+const pocketBaseSettingsRecord = async () => {
+  const query = new URLSearchParams({ filter: 'key="storefront"', perPage: '1' });
+  const response = await pocketBaseFetch(`/collections/${pocketBaseCollection}/records?${query}`);
+  if (!response.ok) throw new Error(`PocketBase settings read failed (${response.status}).`);
+  const data = await response.json();
+  return data.items?.[0] || null;
+};
+const readStorefrontConfig = async () => {
+  if (pocketBaseApiUrl && pocketBaseEmail && pocketBasePassword) {
+    await ensurePocketBaseCollection();
+    const record = await pocketBaseSettingsRecord();
+    if (record?.value && typeof record.value === 'object') return record.value;
+    const localConfig = JSON.parse(await readFile(storefrontConfigPath, 'utf8'));
+    await saveStorefrontConfig(localConfig);
+    return localConfig;
+  }
+  return JSON.parse(await readFile(storefrontConfigPath, 'utf8'));
+};
+const saveStorefrontConfig = async config => {
+  await ensurePocketBaseCollection();
+  const record = await pocketBaseSettingsRecord();
+  const endpoint = `/collections/${pocketBaseCollection}/records${record ? `/${record.id}` : ''}`;
+  const response = await pocketBaseFetch(endpoint, {
+    method: record ? 'PATCH' : 'POST', body: JSON.stringify({ key: 'storefront', value: config }),
+  });
+  if (!response.ok) throw new Error(`PocketBase settings save failed (${response.status}).`);
+  return response.json();
+};
 const safeText = (value, max, fallback = '') => typeof value === 'string' ? value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, max) : fallback;
 const safeColor = (value, fallback) => /^#[0-9a-f]{6}$/i.test(String(value || '')) ? value : fallback;
 const safeAsset = value => {
@@ -107,7 +180,46 @@ const sanitizeStorefrontConfig = input => {
       offset: Math.max(0, Math.min(100, Number.parseInt(section?.offset, 10) || 0)),
     };
   });
+  const navigationIn = input?.navigation || {};
+  const menuLinks = (value, fallback, limit) => (Array.isArray(value) ? value : fallback).slice(0, limit).map(item => ({
+    label: safeText(item?.label, 80), url: safeText(item?.url, 400),
+  })).filter(item => item.label && /^(#|\/|https?:\/\/|mailto:|tel:)/i.test(item.url));
+  const navigation = {
+    primary: menuLinks(navigationIn.primary, defaultConfig.navigation.primary, 15),
+    announcementLeft: menuLinks(navigationIn.announcementLeft, defaultConfig.navigation.announcementLeft, 8),
+    announcementRight: menuLinks(navigationIn.announcementRight, defaultConfig.navigation.announcementRight, 8),
+  };
+  const siteIn = input?.site || {};
+  const site = {
+    brandFirst: safeText(siteIn.brandFirst, 80, 'Gadget'),
+    brandAccent: safeText(siteIn.brandAccent, 80, 'Finity'),
+    brandTagline: safeText(siteIn.brandTagline, 100, 'TECH FOR EVERY DAY'),
+    title: safeText(siteIn.title, 120, 'Gadget Finity — Tech for every day'),
+    description: safeText(siteIn.description, 300, 'Gadget Finity — smart tech, everyday essentials, and great deals.'),
+    metaTitle: safeText(siteIn.metaTitle, 160, 'Gadget Finity — Tech for every day'),
+    metaDescription: safeText(siteIn.metaDescription, 320, 'Shop smart tech, everyday essentials, and great deals at Gadget Finity.'),
+    metaKeywords: safeText(siteIn.metaKeywords, 400, ''),
+    logoUrl: safeAsset(siteIn.logoUrl),
+    faviconUrl: safeAsset(siteIn.faviconUrl),
+  };
+  const pageSlugs = ['return-policy', 'refund-policy', 'delivery-terms-and-conditions', 'warranty-policy', 'privacy-policy'];
+  const pagesIn = input?.pages || {};
+  const pages = Object.fromEntries(pageSlugs.map(slug => {
+    const fallback = defaultConfig.pages?.[slug] || {};
+    const page = pagesIn[slug] || fallback;
+    return [slug, {
+      title: safeText(page.title, 140, fallback.title || slug),
+      intro: safeText(page.intro, 3000, fallback.intro || ''),
+      sections: (Array.isArray(page.sections) ? page.sections : (fallback.sections || [])).slice(0, 20).map(section => ({
+        title: safeText(section?.title, 160, 'Information'),
+        body: safeText(section?.body, 6000),
+      })),
+    }];
+  }));
   return {
+    site,
+    navigation,
+    pages,
     hero: {
       intervalSeconds: Math.max(3, Math.min(30, Number.parseInt(heroIn.intervalSeconds, 10) || 7)),
       animation: animations.includes(heroIn.animation) ? heroIn.animation : 'fade',
@@ -419,13 +531,67 @@ app.get('/api/store-config', async (_req, res) => {
 app.put('/api/admin/store-config', requireAdmin, async (req, res) => {
   try {
     const config = sanitizeStorefrontConfig(req.body);
-    const temporaryPath = `${storefrontConfigPath}.tmp`;
-    await writeFile(temporaryPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
-    await rename(temporaryPath, storefrontConfigPath);
-    res.json({ config, saved: true });
+    if (pocketBaseApiUrl && pocketBaseEmail && pocketBasePassword) {
+      await saveStorefrontConfig(config);
+      res.json({ config, saved: true, storage: 'pocketbase' });
+    } else if (process.env.NODE_ENV === 'production') {
+      return res.status(503).json({ error: 'PocketBase is not configured for this server. Add POCKETBASE_API_URL, POCKETBASE_SUPERUSER_EMAIL, and POCKETBASE_SUPERUSER_PASSWORD to the server environment.' });
+    } else {
+      const temporaryPath = `${storefrontConfigPath}.tmp`;
+      await writeFile(temporaryPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
+      await rename(temporaryPath, storefrontConfigPath);
+      res.json({ config, saved: true, storage: 'local' });
+    }
   } catch (error) {
     console.error('Storefront configuration save failed:', error.message);
-    res.status(500).json({ error: 'Storefront settings could not be saved.' });
+    res.status(502).json({ error: 'Storefront settings could not be saved to the configured storage. Check the server database connection and credentials.' });
+  }
+});
+
+app.post('/api/admin/hero-media', requireAdmin, express.raw({ type: ['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm'], limit: '50mb' }), async (req, res) => {
+  const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  const type = req.headers['content-type'];
+  const isImage = type.startsWith('image/');
+  const maxBytes = isImage ? 8 * 1024 * 1024 : 50 * 1024 * 1024;
+  if (body.length > maxBytes) return res.status(413).json({ error: `This ${isImage ? 'image' : 'video'} is too large. Maximum size: ${isImage ? '8 MB' : '50 MB'}.` });
+  const valid = {
+    'image/png': body.length >= 8 && body.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])),
+    'image/jpeg': body.length >= 3 && body[0] === 255 && body[1] === 216 && body[2] === 255,
+    'image/webp': body.length >= 12 && body.toString('ascii', 0, 4) === 'RIFF' && body.toString('ascii', 8, 12) === 'WEBP',
+    'video/mp4': body.length >= 12 && body.toString('ascii', 4, 8) === 'ftyp',
+    'video/webm': body.length >= 4 && body.subarray(0, 4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])),
+  };
+  if (!valid[type]) return res.status(400).json({ error: 'Upload a valid PNG, JPG, WebP, MP4, or WebM media file.' });
+  try {
+    const extension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm' }[type];
+    const uploadDirectory = path.join(root, 'public', 'assets', 'uploads');
+    await mkdir(uploadDirectory, { recursive: true });
+    const filename = `hero-${randomBytes(10).toString('hex')}.${extension}`;
+    await writeFile(path.join(uploadDirectory, filename), body, { flag: 'wx' });
+    res.status(201).json({ url: `/assets/uploads/${filename}`, type, size: body.length });
+  } catch (error) {
+    console.error('Hero media upload failed:', error.message);
+    res.status(500).json({ error: 'The hero media could not be saved.' });
+  }
+});
+
+app.post('/api/admin/favicon', requireAdmin, express.raw({ type: ['image/png', 'image/x-icon', 'image/vnd.microsoft.icon'], limit: '1mb' }), async (req, res) => {
+  const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  const type = req.headers['content-type'];
+  const valid = type === 'image/png'
+    ? body.length >= 8 && body.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))
+    : body.length >= 6 && body[0] === 0 && body[1] === 0 && body[2] === 1 && body[3] === 0;
+  if (!valid) return res.status(400).json({ error: 'Upload a valid PNG or ICO favicon (maximum 1 MB).' });
+  try {
+    const uploadDirectory = path.join(root, 'public', 'assets', 'uploads');
+    await mkdir(uploadDirectory, { recursive: true });
+    const extension = type === 'image/png' ? 'png' : 'ico';
+    const filename = `favicon-${randomBytes(8).toString('hex')}.${extension}`;
+    await writeFile(path.join(uploadDirectory, filename), body, { flag: 'wx' });
+    res.status(201).json({ url: `/assets/uploads/${filename}` });
+  } catch (error) {
+    console.error('Favicon upload failed:', error.message);
+    res.status(500).json({ error: 'The favicon could not be saved.' });
   }
 });
 
@@ -498,53 +664,9 @@ app.get('/api/search', async (req, res) => {
   }
 });
 
-app.get('/api/menu', async (_req, res) => {
-  try {
-    const pageResponse = await fetch(apiRoot, { signal: AbortSignal.timeout(12000) });
-    if (!pageResponse.ok) throw new Error(`WordPress homepage returned ${pageResponse.status}`);
-    const pageHtml = await pageResponse.text();
-    // Classic WordPress menus are rendered in the theme HTML; the REST navigation
-    // endpoint only represents block menus and was not the visible Primary Menu.
-    const menuMarkup = pageHtml.match(/<ul\b[^>]*\bid=["']menu-(?:primary|main)-menu["'][^>]*>([\s\S]*?)<\/ul>/i)?.[1];
-    const decode = value => value.replace(/<[^>]*>/g, ' ').replace(/&amp;|&#0*38;/g, '&').replace(/&#0*39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
-    const makeItem = (url, labelHtml) => ({
-      label: decode(labelHtml), url,
-      path: (() => { try { return new URL(url, apiRoot).pathname; } catch { return '/'; } })(),
-      internal: (() => { try { return new URL(url, apiRoot).origin === apiRoot; } catch { return false; } })(),
-    });
-    let items = menuMarkup ? [...menuMarkup.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)].map(([, url, label]) => makeItem(url, label)).filter(item => item.label && item.url) : [];
-    let menuName = 'Primary Menu';
-    if (!items.length) {
-      const response = await fetch(`${apiRoot}/wp-json/wp/v2/navigation?per_page=100`, { signal: AbortSignal.timeout(10000) });
-      if (!response.ok) throw new Error(`WordPress navigation returned ${response.status}`);
-      const menus = await response.json();
-      const menu = menus.find(item => /primary/i.test(item.title?.rendered || item.slug || ''))
-        || menus.find(item => /main[- ]menu/i.test(`${item.title?.rendered || ''} ${item.slug || ''}`)) || menus[0];
-      if (menu) {
-        menuName = menu.title?.rendered || menu.slug;
-        items = [...(menu.content?.rendered || '').matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)].map(([, url, label]) => makeItem(url, label)).filter(item => item.label && item.url);
-      }
-    }
-    res.set('Cache-Control', 'no-store');
-    res.json({
-      items, menu: menuName, source: 'wordpress-primary-menu',
-      utilityLinks: {
-        about: '#story',
-        storeLocator: `${apiRoot}/contact/`,
-        contact: `${apiRoot}/contact/`,
-        trackOrder: `${apiRoot}/my-account-2/`,
-        phone: 'tel:+8801959130037',
-      },
-    });
-  } catch (error) {
-    console.error('WordPress navigation sync failed:', error.message);
-    res.status(502).json({ error: 'WordPress navigation is temporarily unavailable.' });
-  }
-});
-
 app.post('/api/orders', async (req, res) => {
   if (!key || !secret) return res.status(503).json({ error: 'WooCommerce API credentials are not configured.' });
-  const { customer, line_items, payment_method, create_account, password } = req.body || {};
+  const { customer, line_items, payment_method, create_account, password, bkash_sender_phone, bkash_transaction_id } = req.body || {};
   if (!customer?.first_name || !customer?.last_name || !customer?.email || !customer?.phone || !customer?.address_1 || !customer?.city || !Array.isArray(line_items) || !line_items.length) {
     return res.status(400).json({ error: 'Please complete your contact, delivery, and order details.' });
   }
@@ -555,6 +677,15 @@ app.post('/api/orders', async (req, res) => {
     return res.status(400).json({ error: 'Enter an 11 digit Bangladesh phone number starting with 013, 014, 015, 016, 017, 018, or 019.' });
   }
   const shippingCharge = String(customer.city).trim().toLowerCase() === 'dhaka' ? 80 : 120;
+  const isBkashPayment = payment_method === 'bkash';
+  const bkashSenderPhone = String(bkash_sender_phone || '').replace(/\s+/g, '');
+  const bkashTransactionId = String(bkash_transaction_id || '').trim();
+  if (isBkashPayment && !/^(013|014|015|016|017|018|019)\d{8}$/.test(bkashSenderPhone)) {
+    return res.status(400).json({ error: 'Enter the 11 digit number used to send the bKash payment.' });
+  }
+  if (isBkashPayment && !/^[a-zA-Z0-9]{5,32}$/.test(bkashTransactionId)) {
+    return res.status(400).json({ error: 'Enter a valid bKash transaction ID.' });
+  }
   if (create_account && (typeof password !== 'string' || password.length < 8)) {
     return res.status(400).json({ error: 'Choose a password with at least 8 characters to create an account.' });
   }
@@ -578,13 +709,15 @@ app.post('/api/orders', async (req, res) => {
       method: 'POST',
       headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        payment_method: payment_method === 'bacs' ? 'bacs' : 'cod',
-        payment_method_title: payment_method === 'bacs' ? 'Direct bank transfer' : 'Cash on delivery',
+        payment_method: isBkashPayment ? 'bkash' : payment_method === 'bacs' ? 'bacs' : 'cod',
+        payment_method_title: isBkashPayment ? 'bKash Send Money (awaiting verification)' : payment_method === 'bacs' ? 'Direct bank transfer' : 'Cash on delivery',
         set_paid: false,
-        ...(needsPriceConfirmation ? {
-          status: 'pending',
-        } : {}),
+        ...(needsPriceConfirmation ? { status: 'pending' } : isBkashPayment ? { status: 'on-hold' } : {}),
         billing, shipping: billing, line_items,
+        ...(isBkashPayment ? { meta_data: [
+          { key: '_gf_bkash_sender_phone', value: bkashSenderPhone },
+          { key: '_gf_bkash_transaction_id', value: bkashTransactionId },
+        ] } : {}),
         shipping_lines: [{ method_id: 'flat_rate', method_title: 'Delivery', total: String(shippingCharge) }],
       }),
       signal: AbortSignal.timeout(20000),
@@ -594,14 +727,17 @@ app.post('/api/orders', async (req, res) => {
       console.error('WooCommerce order failed:', order.message || response.status);
       return res.status(response.status >= 500 ? 502 : 400).json({ error: order.message || 'The store could not accept this order. Please check product pricing and availability.' });
     }
-    if (needsPriceConfirmation) {
+    const adminNotes = [];
+    if (needsPriceConfirmation) adminNotes.push('Storefront order needs product price confirmation before processing.');
+    if (isBkashPayment) adminNotes.push(`Customer submitted bKash Send Money details; payment is NOT verified. Sender number: ${bkashSenderPhone}. Transaction ID: ${bkashTransactionId}. Verify the transaction in bKash before marking the order paid.`);
+    if (adminNotes.length) {
       const noteResponse = await fetch(`${apiRoot}/wp-json/wc/v3/orders/${order.id}/notes`, {
         method: 'POST',
         headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ note: 'Storefront order needs product price confirmation before processing.', customer_note: false }),
+        body: JSON.stringify({ note: adminNotes.join(' '), customer_note: false }),
         signal: AbortSignal.timeout(10000),
       });
-      if (!noteResponse.ok) console.warn(`Order ${order.id} is pending price confirmation; admin note was not added.`);
+      if (!noteResponse.ok) console.warn(`Order ${order.id} needs manual payment/price review; admin note was not added.`);
     }
     let accountCreated = false;
     let orderLinked = false;
@@ -642,7 +778,7 @@ app.post('/api/orders', async (req, res) => {
         accountMessage = 'Your order was placed, but account creation did not finish. Please contact Gadget Finity.';
       }
     }
-    res.status(201).json({ id: order.id, number: order.number, status: order.status, needsPriceConfirmation, shippingCharge, accountCreated, orderLinked, accountMessage, account });
+    res.status(201).json({ id: order.id, number: order.number, status: order.status, paymentMethod: isBkashPayment ? 'bkash' : payment_method === 'bacs' ? 'bacs' : 'cod', needsPriceConfirmation, shippingCharge, accountCreated, orderLinked, accountMessage, account });
   } catch (error) {
     console.error('WooCommerce order request failed:', error.message);
     res.status(502).json({ error: 'The store could not be reached to place your order.' });

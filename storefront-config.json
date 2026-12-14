@@ -53,21 +53,51 @@
       {
         "title": "TAKE A LOOK",
         "items": [
-          { "label": "Shop all", "url": "#shop" },
-          { "label": "Categories", "url": "#categories" },
-          { "label": "Good deals", "url": "#deals" },
-          { "label": "Our story", "url": "#story" }
+          {
+            "label": "Shop all",
+            "url": "#shop"
+          },
+          {
+            "label": "Categories",
+            "url": "#categories"
+          },
+          {
+            "label": "Good deals",
+            "url": "#deals"
+          },
+          {
+            "label": "Our story",
+            "url": "#story"
+          }
         ]
       },
       {
         "title": "POLICIES",
         "items": [
-          { "label": "Return Policy", "url": "/page/return-policy" },
-          { "label": "Refund Policy", "url": "/page/refund-policy" },
-          { "label": "Delivery Terms & Conditions", "url": "/page/delivery-terms-and-conditions" },
-          { "label": "Warranty Claim Terms", "url": "/page/warranty-policy" },
-          { "label": "Privacy Policy", "url": "/page/privacy-policy" },
-          { "label": "+88019 5913 0037", "url": "tel:+8801959130037" }
+          {
+            "label": "Return Policy",
+            "url": "/page/return-policy"
+          },
+          {
+            "label": "Refund Policy",
+            "url": "/page/refund-policy"
+          },
+          {
+            "label": "Delivery Terms & Conditions",
+            "url": "/page/delivery-terms-and-conditions"
+          },
+          {
+            "label": "Warranty Claim Terms",
+            "url": "/page/warranty-policy"
+          },
+          {
+            "label": "Privacy Policy",
+            "url": "/page/privacy-policy"
+          },
+          {
+            "label": "+88019 5913 0037",
+            "url": "tel:+8801959130037"
+          }
         ]
       }
     ]
@@ -97,5 +127,81 @@
       "limit": 6,
       "offset": 6
     }
-  ]
+  ],
+  "navigation": {
+    "primary": [
+      {
+        "label": "Computer & Laptop",
+        "url": "/category/computer-processor"
+      },
+      {
+        "label": "Mobile & Tablet",
+        "url": "/category/mobile-tablet"
+      },
+      {
+        "label": "Gadget & Accessories",
+        "url": "/category/gadgets-accessories"
+      },
+      {
+        "label": "Router & Webcame",
+        "url": "/category/router-webcame"
+      },
+      {
+        "label": "Smart Watch",
+        "url": "/category/smart-watch"
+      },
+      {
+        "label": "Gaming Zone",
+        "url": "/category/gaming-zone"
+      },
+      {
+        "label": "Printer & Supplies",
+        "url": "/category/printer-supplies"
+      },
+      {
+        "label": "Home Appliances",
+        "url": "/category/home-appliances"
+      },
+      {
+        "label": "Office & Stationary",
+        "url": "/category/office-stationery"
+      }
+    ],
+    "announcementLeft": [
+      {
+        "label": "About Us",
+        "url": "#story"
+      },
+      {
+        "label": "Store Locator",
+        "url": "/store-locator"
+      },
+      {
+        "label": "Contact Us",
+        "url": "https://admin.gadgetfinity.store/contact/"
+      }
+    ],
+    "announcementRight": [
+      {
+        "label": "Track Order",
+        "url": "https://admin.gadgetfinity.store/my-account-2/"
+      },
+      {
+        "label": "+88019 5913 0037",
+        "url": "tel:+8801959130037"
+      }
+    ]
+  },
+  "site": {
+    "brandFirst": "Gadget",
+    "brandAccent": "Finity",
+    "brandTagline": "TECH FOR EVERY DAY",
+    "title": "Gadget Finity — Tech for every day",
+    "description": "Gadget Finity — smart tech, everyday essentials, and great deals.",
+    "metaTitle": "Gadget Finity — Tech for every day",
+    "metaDescription": "Shop smart tech, everyday essentials, and great deals at Gadget Finity.",
+    "metaKeywords": "Gadget Finity, gadgets, electronics, Bangladesh, smartphones, accessories",
+    "logoUrl": "",
+    "faviconUrl": ""
+  }
 }

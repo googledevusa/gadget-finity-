@@ -56,6 +56,17 @@ const policies = {
   },
 };
 
+const plainText = node => {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(plainText).join('');
+  if (React.isValidElement(node)) return plainText(node.props.children);
+  return '';
+};
+export const policyPageDefaults = Object.fromEntries(Object.entries(policies).map(([slug, page]) => [slug, {
+  title: page.title, intro: plainText(page.intro),
+  sections: page.sections.map(section => ({ title: section.title, body: plainText(section.body) })),
+}]));
 export const policyLinks = [
   ['Return Policy', 'return-policy'],
   ['Refund Policy', 'refund-policy'],
@@ -64,10 +75,13 @@ export const policyLinks = [
   ['Privacy Policy', 'privacy-policy'],
 ];
 
-export function PolicyPage({ slug, goHome }) {
-  const policy = policies[slug] || policies['return-policy'];
+export function PolicyPage({ slug, goHome, pages = {} }) {
+  const fallback = policies[slug] || policies['return-policy'];
+  const saved = pages[slug];
+  const hasSavedContent = saved && (saved.title && saved.title !== slug || saved.intro || saved.sections?.length);
+  const policy = hasSavedContent ? { ...fallback, ...saved } : fallback;
   return <main className="policy-page">
     <div className="policy-hero"><div className="policy-hero-inner"><a className="policy-back" href="/" onClick={event=>{event.preventDefault();goHome();}}><ArrowLeft size={15}/> Back to Gadget Finity</a><span className="policy-hero-kicker"><FileText size={14}/> GADGET FINITY · CUSTOMER POLICIES</span><h1>{policy.title}</h1><p>{policy.intro}</p></div></div>
-    <div className="policy-layout"><aside className="policy-nav"><span>POLICIES</span>{policyLinks.map(([label,key])=><a className={slug===key?'active':''} href={`/page/${key}`} key={key}>{label}<ArrowRight size={13}/></a>)}<a className="policy-phone" href="tel:+8801959130037"><Phone size={14}/>{phone}</a></aside><article className="policy-content"><div className="policy-updated">GADGET FINITY <i/> POLICY INFORMATION <i/> LAST UPDATED 11 DECEMBER 2026</div>{policy.sections.map((section,index)=><section className="policy-section" key={section.title}><span className="policy-section-number">{String(index+1).padStart(2,'0')}</span><div><h2>{section.title}</h2><p>{section.body}</p></div></section>)}<div className="policy-contact"><div><span>NEED A HAND?</span><b>Talk to Gadget Finity</b><small>Have a question about an order or one of these policies?</small></div><a href="tel:+8801959130037">Call {phone} <ArrowRight size={15}/></a></div><p className="policy-site">These pages describe Gadget Finity’s current store practices. Product-specific terms shown at checkout, on the product listing, or on your invoice also apply. For help, contact us at <a href="https://gadgetfinity.store/">gadgetfinity.store</a>.</p></article></div>
+    <div className="policy-layout"><aside className="policy-nav"><span>POLICIES</span>{policyLinks.map(([label,key])=><a className={slug===key?'active':''} href={`/page/${key}`} key={key}>{label}<ArrowRight size={13}/></a>)}<a className="policy-phone" href="tel:+8801959130037"><Phone size={14}/>{phone}</a></aside><article className="policy-content"><div className="policy-updated">GADGET FINITY <i/> POLICY INFORMATION <i/> LAST UPDATED 11 DECEMBER 2026</div>{policy.sections.map((section,index)=><section className="policy-section" key={`${section.title}-${index}`}><span className="policy-section-number">{String(index+1).padStart(2,'0')}</span><div><h2>{section.title}</h2><p>{section.body}</p></div></section>)}<div className="policy-contact"><div><span>NEED A HAND?</span><b>Talk to Gadget Finity</b><small>Have a question about an order or one of these policies?</small></div><a href="tel:+8801959130037">Call {phone} <ArrowRight size={15}/></a></div><p className="policy-site">These pages describe Gadget Finity’s current store practices. Product-specific terms shown at checkout, on the product listing, or on your invoice also apply. For help, contact us at <a href="https://gadgetfinity.store/">gadgetfinity.store</a>.</p></article></div>
   </main>;
 }

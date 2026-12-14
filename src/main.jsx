@@ -19,21 +19,20 @@ import './shop-pages.css';
 const FALLBACK_PHOTO = 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=850&q=82';
 const money = value => value ? `৳ ${Number(value).toLocaleString('en-BD')}` : '';
 
-function Brand({ footer = false, footerConfig }) {
-  return <a className={`brand ${footer ? 'brand--footer' : ''}`} href="/" aria-label="Gadget Finity home">
-    <span className="brand-image"><img src={footer && footerConfig?.logoUrl ? footerConfig.logoUrl : `${import.meta.env.BASE_URL}assets/gadget-finity-logo.png`} alt="" /></span>
-    <span className="brand-word">Gadget<span>Finity</span><small>TECH FOR EVERY DAY</small></span>
+function Brand({ footer = false, footerConfig, site = {} }) {
+  return <a className={`brand ${footer ? 'brand--footer' : ''} ${site.logoUrl ? 'brand--custom-logo' : ''}`} href="/" aria-label="Gadget Finity home">
+    <span className="brand-image"><img src={site.logoUrl || (footer && footerConfig?.logoUrl) || `${import.meta.env.BASE_URL}assets/gadget-finity-logo.png`} alt="" /></span>
+    <span className="brand-word">{site.brandFirst||'Gadget'}<span>{site.brandAccent||'Finity'}</span><small>{site.brandTagline||'TECH FOR EVERY DAY'}</small></span>
   </a>;
 }
 
-function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccount, onOpenProduct, onStoreLocator, wordpressMenu, utilityLinks }) {
+function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccount, onOpenProduct, onStoreLocator, site, navigation }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(-1);
-  utilityLinks = utilityLinks || {};
   useEffect(() => {
     const term = query.trim();
     setActiveSuggestion(-1);
@@ -60,27 +59,34 @@ function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccou
   const searchResults = (mobile = false) => searchFocused && query.trim().length >= 2 && <div className={`search-results ${mobile ? 'search-results--mobile' : ''}`} role="listbox" aria-label="Product suggestions">
     {searchBusy ? <div className="search-result-message">Searching the store…</div> : suggestions.length ? suggestions.map((product, index) => <button type="button" role="option" aria-selected={activeSuggestion === index} key={product.id} className={`search-result ${activeSuggestion === index ? 'is-active' : ''}`} onMouseDown={event => event.preventDefault()} onClick={() => chooseSuggestion(product)}><img src={product.images?.[0]?.src || FALLBACK_PHOTO} alt=""/><span><b>{product.name}</b><small>{product.categories?.[0]?.name || 'Gadget Finity'}</small></span><strong>{money(product.price) || 'Ask us'}</strong></button>) : <div className="search-result-message">No matching products found.</div>}
   </div>;
-  const fallbackNavItems = [['Home', 'home'], ['Shop all', 'shop'], ['Categories', 'categories'], ['Deals', 'deals'], ['Our story', 'story']];
-  const navItems = wordpressMenu?.length ? wordpressMenu.map(item => {
-    const label = item.label;
+  const menus = navigation || defaultStoreConfig.navigation;
+  const normalizeLink = url => {
+    try {
+      const parsed = new URL(url, window.location.origin);
+      const internal = parsed.origin === window.location.origin || parsed.hostname === 'gadgetfinity.store';
+      return { href: internal ? `${parsed.pathname}${parsed.search}${parsed.hash}` : url, external: !internal && /^https?:$/.test(parsed.protocol) };
+    } catch { return { href: url || '#', external: false }; }
+  };
+  const menuId = label => {
     const normalized = label.toLowerCase();
-    const id = /home/.test(normalized) ? 'home' : /categor/.test(normalized) ? 'categories' : /deal|offer/.test(normalized) ? 'deals' : /story|about/.test(normalized) ? 'story' : /shop|product/.test(normalized) ? 'shop' : normalized.replace(/[^a-z0-9]+/g, '-');
-    const localPath = item.internal && (item.path === '/' || /^\/(home|shop)\/?$/i.test(item.path));
-    const href = localPath
-      ? (item.path === '/' || /^\/home\/?$/i.test(item.path) ? '#home' : '#shop')
-      : item.url;
-    return { label, id, href, external: !localPath };
-  }) : fallbackNavItems.map(([label, id]) => ({ label, id, href: `#${id}`, external: false }));
+    return /home/.test(normalized) ? 'home' : /categor/.test(normalized) ? 'categories' : /deal|offer/.test(normalized) ? 'deals' : /story|about/.test(normalized) ? 'story' : /shop|product/.test(normalized) ? 'shop' : normalized.replace(/[^a-z0-9]+/g, '-');
+  };
+  const primaryItems = (menus.primary || []).map(item => ({ ...item, ...normalizeLink(item.url), id: menuId(item.label) }));
+  const renderAnnouncementLinks = (items, className, label) => <nav className={`announcement-side ${className}`} aria-label={label}>{items.map((item,index) => {
+    const link = normalizeLink(item.url);
+    const isLocator = link.href.replace(/\/$/,'') === '/store-locator';
+    return <a key={`${item.label}-${index}`} href={link.href} target={link.external ? '_blank' : undefined} rel={link.external ? 'noreferrer' : undefined} onClick={isLocator ? event=>{event.preventDefault();onStoreLocator();} : undefined}>{item.label}</a>;
+  })}</nav>;
   return <>
     <div className="announcement" aria-label="Gadget Finity links and announcements">
-      <nav className="announcement-side announcement-left" aria-label="Company links"><a href={utilityLinks.about || '#story'}>About Us</a><a href="/store-locator" onClick={event=>{event.preventDefault();onStoreLocator();}}>Store Locator</a><a href={utilityLinks.contact || 'https://admin.gadgetfinity.store/contact/'} target="_blank" rel="noreferrer">Contact Us</a></nav>
+      {renderAnnouncementLinks(menus.announcementLeft || [], 'announcement-left', 'Company links')}
       <div className="announcement-marquee" aria-label="Good tech. Good days. Free delivery on orders over ৳ 5,000"><div className="announcement-track"><div className="announcement-copy"><span>Good tech. Good days.</span><span className="announce-dot" /> Free delivery on orders over ৳ 5,000 <a href="#shop">Find your next favourite <ArrowUpRight size={12} /></a><span className="announcement-separator">✳</span></div><div className="announcement-copy" aria-hidden="true"><span>Good tech. Good days.</span><span className="announce-dot" /> Free delivery on orders over ৳ 5,000 <a href="#shop" tabIndex={-1}>Find your next favourite <ArrowUpRight size={12} /></a><span className="announcement-separator">✳</span></div></div></div>
-      <nav className="announcement-side announcement-right" aria-label="Order and phone links"><a href={utilityLinks.trackOrder || 'https://admin.gadgetfinity.store/my-account-2/'} target="_blank" rel="noreferrer">Track Order</a><a href={utilityLinks.phone || 'tel:+8801959130037'}>+88019 5913 0037</a></nav>
+      {renderAnnouncementLinks(menus.announcementRight || [], 'announcement-right', 'Order and phone links')}
     </div>
     <header className="header" id="home">
       <div className="header-main wrap">
         <button className="icon-button mobile-menu" aria-label="Open menu" onClick={() => setMenuOpen(!menuOpen)}><Menu size={22} /></button>
-        <Brand />
+        <Brand site={site}/>
         <div className="search-wrap"><label className="searchbox"><Search size={17} /><input value={query} onFocus={() => setSearchFocused(true)} onBlur={() => setTimeout(() => setSearchFocused(false), 140)} onKeyDown={searchKeyDown} onChange={e => setQuery(e.target.value)} placeholder="What are you looking for?" aria-autocomplete="list" aria-expanded={searchFocused && suggestions.length > 0}/><kbd>⌘ K</kbd><button type="button" aria-label="Search" onClick={() => { if (suggestions[0]) chooseSuggestion(suggestions[0]); else setSearchFocused(true); }}><ArrowRight size={16}/></button></label>{searchResults()}</div>
         <div className="header-actions">
           <button className="icon-button search-toggle" aria-label="Open search" onClick={() => setSearchOpen(!searchOpen)}><Search size={21} /></button>
@@ -91,7 +97,7 @@ function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccou
       </div>
       {searchOpen && <div className="mobile-search-wrap wrap"><div className="mobile-search"><Search size={18}/><input autoFocus value={query} onFocus={() => setSearchFocused(true)} onBlur={() => setTimeout(() => setSearchFocused(false), 140)} onKeyDown={searchKeyDown} onChange={e => setQuery(e.target.value)} placeholder="Search gadgets, brands, and more"/><button onClick={() => {setSearchOpen(false);setSearchFocused(false);}} aria-label="Close search"><X size={18}/></button></div>{searchResults(true)}</div>}
       <nav className={`nav wrap ${menuOpen ? 'nav--open' : ''}`}>
-        {navItems.map((item, index) => <a key={`${item.id}-${index}`} className={active === item.id ? 'active' : ''} href={item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noreferrer' : undefined} onClick={() => {if (!item.external) setActive(item.id); setMenuOpen(false);}}>{item.label}{item.id === 'categories' && <ChevronDown size={12}/>}</a>)}
+        {primaryItems.map((item,index) => <a key={`${item.id}-${index}`} className={active === item.id ? 'active' : ''} href={item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noreferrer' : undefined} onClick={() => {if (!item.external) setActive(item.id);setMenuOpen(false);}}>{item.label}{item.id === 'categories' && <ChevronDown size={12}/>}</a>)}
         <span className="nav-spacer"/><span className="nav-note"><span/> Curated for your kind of day</span>
       </nav>
     </header>
@@ -210,7 +216,7 @@ function StoryAndFeatures() {
 function Footer({ config }) {
   const footer=config?.footer||defaultStoreConfig.footer;
   const style={'--footer-background':footer.backgroundColor,'--footer-text-color':footer.textColor,'--footer-custom-size':`${footer.fontSize||10}px`};
-  return <footer className="footer" id="footer" style={style}><div className="footer-top"><div className="footer-brand-col"><Brand footer footerConfig={footer}/><p>{footer.description}</p><div className="socials"><a href="https://web.facebook.com/gadgetfinity.store" target="_blank" rel="noreferrer" aria-label="Gadget Finity on Facebook"><Facebook size={15}/></a><a href="https://www.instagram.com/gadgetfinity.store" target="_blank" rel="noreferrer" aria-label="Gadget Finity on Instagram"><Instagram size={15}/></a></div></div>{footer.columns.map((column,columnIndex)=><div className="footer-col" key={`${column.title}-${columnIndex}`}><span>{column.title}</span>{column.items.map((item,itemIndex)=><a href={item.url} key={`${item.label}-${itemIndex}`}>{item.label}</a>)}</div>)}<div className="newsletter"><span>THE GOOD STUFF, OCCASIONALLY</span><h3>A happy little note<br/>from us to you.</h3><form onSubmit={e=>{e.preventDefault();e.currentTarget.reset();}}><input placeholder="Your email address" type="email" required/><button aria-label="Subscribe"><ArrowRight size={17}/></button></form><small>No noise. Just lovely finds and the occasional good deal.</small></div></div><div className="footer-bottom"><span>{footer.copyright}</span><span><a href="/page/privacy-policy">Privacy</a> <i/> <a href="/page/delivery-terms-and-conditions">Delivery Terms</a></span><a className="back-top" href="#home">Back to the top ↑</a></div></footer>;
+  return <footer className="footer" id="footer" style={style}><div className="footer-top"><div className="footer-brand-col"><Brand footer footerConfig={footer} site={config.site}/><p>{footer.description}</p><div className="socials"><a href="https://web.facebook.com/gadgetfinity.store" target="_blank" rel="noreferrer" aria-label="Gadget Finity on Facebook"><Facebook size={15}/></a><a href="https://www.instagram.com/gadgetfinity.store" target="_blank" rel="noreferrer" aria-label="Gadget Finity on Instagram"><Instagram size={15}/></a></div></div>{footer.columns.map((column,columnIndex)=><div className="footer-col" key={`${column.title}-${columnIndex}`}><span>{column.title}</span>{column.items.map((item,itemIndex)=><a href={item.url} key={`${item.label}-${itemIndex}`}>{item.label}</a>)}</div>)}<div className="newsletter"><span>THE GOOD STUFF, OCCASIONALLY</span><h3>A happy little note<br/>from us to you.</h3><form onSubmit={e=>{e.preventDefault();e.currentTarget.reset();}}><input placeholder="Your email address" type="email" required/><button aria-label="Subscribe"><ArrowRight size={17}/></button></form><small>No noise. Just lovely finds and the occasional good deal.</small></div></div><div className="footer-bottom"><span>{footer.copyright}</span><span><a href="/page/privacy-policy">Privacy</a> <i/> <a href="/page/delivery-terms-and-conditions">Delivery Terms</a></span><a className="back-top" href="#home">Back to the top ↑</a></div></footer>;
 }
 
 function WhatsAppFloat() {
@@ -233,7 +239,6 @@ function ProductModal({ product, close, addToCart }) {
 function App() {
   const [catalog, setCatalog] = useState({products:[],categories:[]});
   const [storeConfig,setStoreConfig] = useState(defaultStoreConfig);
-  const [wordpressMenu, setWordpressMenu] = useState(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('All');
@@ -250,8 +255,17 @@ function App() {
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState('');
   useEffect(() => { fetch('/api/products').then(r=>{if(!r.ok)throw new Error();return r.json();}).then(data=>{setCatalog(data);if(window.location.pathname.startsWith('/product/')){const slug=decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1));setSelectedProduct(data.products.find(p=>p.slug===slug||String(p.id)===slug)||null);}}).catch(()=>{}).finally(()=>setLoading(false)); }, []);
-  useEffect(() => { fetch('/api/store-config').then(response=>response.ok?response.json():null).then(config=>{if(config)setStoreConfig(config);}).catch(()=>{}); }, []);
-  useEffect(() => { fetch('/api/menu').then(response=>{if(!response.ok)throw new Error();return response.json();}).then(data=>setWordpressMenu({items:data.items||[],utilityLinks:data.utilityLinks||{}})).catch(()=>setWordpressMenu({items:[]})); }, []);
+  useEffect(() => { fetch('/api/store-config').then(response=>response.ok?response.json():null).then(config=>{if(config)setStoreConfig({...defaultStoreConfig,...config,site:{...defaultStoreConfig.site,...(config.site||{})},navigation:{...defaultStoreConfig.navigation,...(config.navigation||{})}});}).catch(()=>{}); }, []);
+  useEffect(() => {
+    const site=storeConfig.site||{};
+    document.title=site.title||'Gadget Finity — Tech for every day';
+    const setMeta=(selector,_attribute,value)=>{let tag=document.head.querySelector(selector);if(!tag){tag=document.createElement('meta');const key=selector.match(/(?:name|property)="([^"]+)/)?.[1];tag.setAttribute(selector.includes('[property=')?'property':'name',key||'');document.head.appendChild(tag);}if(value)tag.setAttribute('content',value);};
+    setMeta('meta[name="description"]','name',site.metaDescription||site.description||'');
+    setMeta('meta[name="keywords"]','name',site.metaKeywords||'');
+    setMeta('meta[property="og:title"]','property',site.metaTitle||site.title||'');
+    setMeta('meta[property="og:description"]','property',site.metaDescription||site.description||'');
+    let icon=document.head.querySelector('link[rel="icon"]');if(!icon){icon=document.createElement('link');icon.rel='icon';document.head.appendChild(icon);}icon.href=site.faviconUrl||site.logoUrl||`${import.meta.env.BASE_URL}assets/gadget-finity-logo.png`;
+  },[storeConfig.site]);
   useEffect(()=>{fetch('/api/account/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(data=>{if(data?.customer)setUser(data.customer)}).catch(()=>{});},[]);
   useEffect(() => { localStorage.setItem('gf-cart',JSON.stringify(cart)); },[cart]);
   useEffect(() => { const open=e=>openProduct(e.detail); window.addEventListener('gf-open-product',open); return ()=>window.removeEventListener('gf-open-product',open); },[]);
@@ -282,7 +296,7 @@ function App() {
   const scrollShop = () => {document.querySelector('#shop')?.scrollIntoView({behavior:'smooth'}); setActive('shop');};
   const chooseCategory = label => {setSelected(label);setActive('categories');};
   return <div className="app-shell">
-    <Header cartCount={cartCount} active={active} setActive={setActive} query={query} setQuery={setQuery} onCart={()=>setDrawerOpen(true)} onAccount={goAccount} onOpenProduct={openProduct} onStoreLocator={goStoreLocator} wordpressMenu={wordpressMenu?.items} utilityLinks={wordpressMenu?.utilityLinks}/>
+    <Header cartCount={cartCount} active={active} setActive={setActive} query={query} setQuery={setQuery} onCart={()=>setDrawerOpen(true)} onAccount={goAccount} onOpenProduct={openProduct} onStoreLocator={goStoreLocator} site={storeConfig.site} navigation={storeConfig.navigation}/>
     {page==='home'&&<main>
       <div className="hero-wrap wrap"><Hero config={storeConfig.hero}/></div>
       <div className="wrap"><ServiceStrip/><Categories categories={catalog.categories} products={catalog.products} onSelectCategory={openCategory} onAllCategories={goAllCategories}/>
@@ -297,7 +311,7 @@ function App() {
     {page==='admin'&&<AdminDashboard/>}
     {page==='categories'&&<AllCategoriesPage categories={catalog.categories} products={catalog.products} openCategory={openCategory} goHome={goHome} loading={loading}/>}
     {page==='category'&&<CategoryPage category={catalog.categories.find(item=>item.slug===categorySlug)} categories={catalog.categories} products={catalog.products} addToCart={addToCart} openProduct={openProduct} openCategory={openCategory} goAllCategories={goAllCategories} goHome={goHome} loading={loading}/>}
-    {page==='policy'&&<PolicyPage slug={policySlug} goHome={goHome}/>}
+    {page==='policy'&&<PolicyPage slug={policySlug} goHome={goHome} pages={storeConfig.pages}/>}
     {page==='product'&&selectedProduct&&<ProductPage product={selectedProduct} products={catalog.products} addToCart={addToCart} buyNow={buyNow} goBack={goHome}/>}
     {page==='cart'&&<CartPage cart={cart} updateQty={updateQty} remove={removeFromCart} checkout={goCheckout} shop={goHome}/>}
     {page==='checkout'&&<CheckoutPage cart={cart} user={user} shop={goHome} backToCart={goCart} onSubmitted={placed=>{setOrder(placed);if(placed.accountCreated&&placed.account)setUser(placed.account);setCart([]);navigate('success','/order-complete');}}/>}

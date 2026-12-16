@@ -1,7 +1,7 @@
 import express from 'express';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 
@@ -28,8 +28,10 @@ const pocketBaseApiUrl = (process.env.POCKETBASE_API_URL || '').replace(/\/$/, '
 const pocketBaseEmail = process.env.POCKETBASE_SUPERUSER_EMAIL || '';
 const pocketBasePassword = process.env.POCKETBASE_SUPERUSER_PASSWORD || '';
 const pocketBaseCollection = 'gf_storefront_settings';
+const pocketBaseMediaCollection = 'gf_storefront_media';
 let pocketBaseAuth = { token: '', expiresAt: 0 };
 let pocketBaseCollectionReady;
+let pocketBaseMediaCollectionReady;
 const key = process.env.WC_CONSUMER_KEY;
 const secret = process.env.WC_CONSUMER_SECRET;
 const accountSessions = new Map();
@@ -38,7 +40,7 @@ const adminLoginFailures = new Map();
 
 app.use(express.json({ limit: '32kb' }));
 
-app.get('/health', (_req, res) => res.json({ status: 'ok', release: 'hero-media-static-v1' }));
+app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 
 const wooAuth = () => `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`;
 const readAdminSession = req => {
@@ -73,11 +75,41 @@ const pocketBaseToken = async () => {
 };
 const pocketBaseFetch = async (endpoint, options = {}) => {
   const token = await pocketBaseToken();
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   return fetch(`${pocketBaseApiUrl}${endpoint}`, {
     ...options,
-    headers: { Authorization: token, ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
+    headers: { Authorization: token, ...(options.body && !isFormData ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
     signal: options.signal || AbortSignal.timeout(15000),
   });
+};
+const ensurePocketBaseMediaCollection = async () => {
+  if (!pocketBaseMediaCollectionReady) pocketBaseMediaCollectionReady = (async () => {
+    const existing = await pocketBaseFetch(`/collections/${pocketBaseMediaCollection}`);
+    if (existing.ok) return;
+    if (existing.status !== 404) throw new Error(`PocketBase media collection lookup failed (${existing.status}).`);
+    const response = await pocketBaseFetch('/collections', {
+      method: 'POST', body: JSON.stringify({
+        name: pocketBaseMediaCollection, type: 'base', listRule: null, viewRule: '1=1',
+        createRule: null, updateRule: null, deleteRule: null,
+        fields: [
+          { name: 'title', type: 'text', required: true, max: 120 },
+          { name: 'media', type: 'file', required: true, maxSelect: 1, maxSize: 52428800, mimeTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/x-icon', 'image/vnd.microsoft.icon', 'video/mp4', 'video/webm'], thumbs: null, protected: false },
+        ],
+      }),
+    });
+    if (!response.ok) throw new Error(`PocketBase media collection creation failed (${response.status}).`);
+  })().catch(error => { pocketBaseMediaCollectionReady = null; throw error; });
+  return pocketBaseMediaCollectionReady;
+};
+const savePocketBaseMedia = async (body, type, filename) => {
+  await ensurePocketBaseMediaCollection();
+  const form = new FormData();
+  form.append('title', filename);
+  form.append('media', new Blob([body], { type }), filename);
+  const response = await pocketBaseFetch(`/collections/${pocketBaseMediaCollection}/records`, { method: 'POST', body: form, signal: AbortSignal.timeout(120000) });
+  const record = await response.json().catch(() => ({}));
+  if (!response.ok || !record.id || !record.media) throw new Error(`PocketBase media upload failed (${response.status}).`);
+  return `${pocketBaseApiUrl}/files/${pocketBaseMediaCollection}/${record.id}/${encodeURIComponent(record.media)}`;
 };
 const ensurePocketBaseCollection = async () => {
   if (!pocketBaseCollectionReady) pocketBaseCollectionReady = (async () => {
@@ -131,6 +163,8 @@ const safeText = (value, max, fallback = '') => typeof value === 'string' ? valu
 const safeColor = (value, fallback) => /^#[0-9a-f]{6}$/i.test(String(value || '')) ? value : fallback;
 const safeAsset = value => {
   const asset = safeText(value, 1200);
+  if (asset.startsWith('/assets/uploads/')) return '';
+  if (asset.startsWith('/gf-api/media/') && !asset.includes('\\') && !asset.includes('..')) return asset;
   if (asset.startsWith('/assets/') && !asset.includes('\\') && !asset.includes('..')) return asset;
   try { const url = new URL(asset); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; }
 };
@@ -521,7 +555,7 @@ app.patch('/gf-api/admin/orders/:id', requireAdmin, async (req, res) => {
 app.get('/gf-api/store-config', async (_req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
-    res.json(await readStorefrontConfig());
+    res.json(sanitizeStorefrontConfig(await readStorefrontConfig()));
   } catch (error) {
     console.error('Storefront configuration read failed:', error.message);
     res.status(500).json({ error: 'Storefront settings could not be loaded.' });
@@ -564,14 +598,12 @@ app.post('/gf-api/admin/hero-media', requireAdmin, express.raw({ type: ['image/p
   if (!valid[type]) return res.status(400).json({ error: 'Upload a valid PNG, JPG, WebP, MP4, or WebM media file.' });
   try {
     const extension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm' }[type];
-    const uploadDirectory = path.join(root, 'public', 'assets', 'uploads');
-    await mkdir(uploadDirectory, { recursive: true });
     const filename = `hero-${randomBytes(10).toString('hex')}.${extension}`;
-    await writeFile(path.join(uploadDirectory, filename), body, { flag: 'wx' });
-    res.status(201).json({ url: `/assets/uploads/${filename}`, type, size: body.length });
+    const url = await savePocketBaseMedia(body, type, filename);
+    res.status(201).json({ url, type, size: body.length });
   } catch (error) {
     console.error('Hero media upload failed:', error.message);
-    res.status(500).json({ error: 'The hero media could not be saved.' });
+    res.status(502).json({ error: 'The hero media could not be saved to PocketBase. Check the PocketBase server settings and try again.' });
   }
 });
 
@@ -583,15 +615,13 @@ app.post('/gf-api/admin/favicon', requireAdmin, express.raw({ type: ['image/png'
     : body.length >= 6 && body[0] === 0 && body[1] === 0 && body[2] === 1 && body[3] === 0;
   if (!valid) return res.status(400).json({ error: 'Upload a valid PNG or ICO favicon (maximum 1 MB).' });
   try {
-    const uploadDirectory = path.join(root, 'public', 'assets', 'uploads');
-    await mkdir(uploadDirectory, { recursive: true });
     const extension = type === 'image/png' ? 'png' : 'ico';
     const filename = `favicon-${randomBytes(8).toString('hex')}.${extension}`;
-    await writeFile(path.join(uploadDirectory, filename), body, { flag: 'wx' });
-    res.status(201).json({ url: `/assets/uploads/${filename}` });
+    const url = await savePocketBaseMedia(body, type, filename);
+    res.status(201).json({ url });
   } catch (error) {
     console.error('Favicon upload failed:', error.message);
-    res.status(500).json({ error: 'The favicon could not be saved.' });
+    res.status(502).json({ error: 'The favicon could not be saved to PocketBase. Check the PocketBase server settings and try again.' });
   }
 });
 
@@ -606,14 +636,12 @@ app.post('/gf-api/admin/logo', requireAdmin, express.raw({ type: ['image/png', '
   if (!signatures[type]) return res.status(400).json({ error: 'Upload a PNG, JPG, or WebP image (up to 5 MB).' });
   try {
     const extension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[type];
-    const uploadDirectory = path.join(root, 'public', 'assets', 'uploads');
-    await mkdir(uploadDirectory, { recursive: true });
     const filename = `footer-logo-${randomBytes(8).toString('hex')}.${extension}`;
-    await writeFile(path.join(uploadDirectory, filename), body, { flag: 'wx' });
-    res.status(201).json({ url: `/assets/uploads/${filename}` });
+    const url = await savePocketBaseMedia(body, type, filename);
+    res.status(201).json({ url });
   } catch (error) {
     console.error('Footer logo upload failed:', error.message);
-    res.status(500).json({ error: 'The logo image could not be saved.' });
+    res.status(502).json({ error: 'The logo image could not be saved to PocketBase. Check the PocketBase server settings and try again.' });
   }
 });
 
@@ -785,7 +813,6 @@ app.post('/gf-api/orders', async (req, res) => {
   }
 });
 
-app.use('/assets/uploads', express.static(path.join(root, 'public', 'assets', 'uploads'), { fallthrough: false, immutable: true, maxAge: '1y' }));
 app.use(express.static(path.join(root, 'dist')));
 app.get('*path', (_req, res) => res.sendFile(path.join(root, 'dist', 'index.html')));
 

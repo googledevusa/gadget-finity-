@@ -38,7 +38,7 @@ const adminLoginFailures = new Map();
 
 app.use(express.json({ limit: '32kb' }));
 
-app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+app.get('/health', (_req, res) => res.json({ status: 'ok', release: 'hero-media-static-v1' }));
 
 const wooAuth = () => `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`;
 const readAdminSession = req => {
@@ -785,7 +785,7 @@ app.post('/gf-api/orders', async (req, res) => {
   }
 });
 
-app.use('/assets/uploads', express.static(path.join(root, 'public', 'assets', 'uploads'), { immutable: true, maxAge: '1y' }));
+app.use('/assets/uploads', express.static(path.join(root, 'public', 'assets', 'uploads'), { fallthrough: false, immutable: true, maxAge: '1y' }));
 app.use(express.static(path.join(root, 'dist')));
 app.get('*path', (_req, res) => res.sendFile(path.join(root, 'dist', 'index.html')));
 

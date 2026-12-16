@@ -52,6 +52,6 @@
 @media(max-width:700px){.brand--custom-logo .brand-image{width:55px;height:43px}.brand--custom-logo .brand-word{font-size:14px;letter-spacing:-.6px}.brand--custom-logo .brand-word small{font-size:6px;letter-spacing:1.2px}.brand--custom-logo{gap:6px}}
 
 /* Give storefront product cards a little more room for product photography. */
-.product-art{height:220px}
-@media(max-width:1050px){.product-art{height:205px}}
-@media(max-width:700px){.product-art{height:164px}}
+.product-art{height:260px}
+@media(max-width:1050px){.product-art{height:235px}}
+@media(max-width:700px){.product-art{height:185px}}

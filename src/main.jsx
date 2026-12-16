@@ -114,7 +114,7 @@ function Hero({ config }) {
   const heroStyle={'--hero-title-size':`${config.titleSize||82}px`,'--hero-title-color':config.titleColor||'#fff','--hero-accent-color':config.accentColor||'#ffa06b','--hero-copy-color':config.copyColor||'#d2cec9'};
   return <section className={`hero hero--${current.tone} hero--animation-${config.animation||'fade'}`} style={heroStyle}>
     <div className="hero-image" style={{ '--hero-photo': `url('${current.image}')` }} />
-    {current.video && <video className="hero-video" autoPlay muted loop playsInline preload="metadata" poster={current.image} aria-label="Close-up video of a person using a smartphone"><source src={current.video} type="video/mp4" /></video>}
+    {current.video && <video className="hero-video" autoPlay muted loop playsInline preload="metadata" poster={current.image} aria-label="Featured Gadget Finity product video"><source src={current.video} type={/\.webm(?:$|\?)/i.test(current.video)?'video/webm':'video/mp4'} /></video>}
     <div className="hero-wash" />
     <div className="hero-content">
       <span className="eyebrow"><i/> {current.eyebrow}</span>
@@ -255,7 +255,16 @@ function App() {
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState('');
   useEffect(() => { fetch('/gf-api/products').then(r=>{if(!r.ok)throw new Error();return r.json();}).then(data=>{setCatalog(data);if(window.location.pathname.startsWith('/product/')){const slug=decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1));setSelectedProduct(data.products.find(p=>p.slug===slug||String(p.id)===slug)||null);}}).catch(()=>{}).finally(()=>setLoading(false)); }, []);
-  useEffect(() => { fetch('/gf-api/store-config').then(response=>response.ok?response.json():null).then(config=>{if(config)setStoreConfig({...defaultStoreConfig,...config,site:{...defaultStoreConfig.site,...(config.site||{})},navigation:{...defaultStoreConfig.navigation,...(config.navigation||{})}});}).catch(()=>{}); }, []);
+  useEffect(() => {
+    let active=true;
+    const applyConfig=config=>{if(active&&config)setStoreConfig({...defaultStoreConfig,...config,site:{...defaultStoreConfig.site,...(config.site||{})},navigation:{...defaultStoreConfig.navigation,...(config.navigation||{})}});};
+    const refreshConfig=()=>fetch('/gf-api/store-config',{cache:'no-store'}).then(response=>response.ok?response.json():null).then(applyConfig).catch(()=>{});
+    const applySavedConfig=event=>applyConfig(event.detail);
+    refreshConfig();
+    window.addEventListener('focus',refreshConfig);
+    window.addEventListener('gf-store-config-updated',applySavedConfig);
+    return()=>{active=false;window.removeEventListener('focus',refreshConfig);window.removeEventListener('gf-store-config-updated',applySavedConfig);};
+  }, []);
   useEffect(() => {
     const site=storeConfig.site||{};
     document.title=site.title||'Gadget Finity — Tech for every day';

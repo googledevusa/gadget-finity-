@@ -785,6 +785,7 @@ app.post('/gf-api/orders', async (req, res) => {
   }
 });
 
+app.use('/assets/uploads', express.static(path.join(root, 'public', 'assets', 'uploads'), { immutable: true, maxAge: '1y' }));
 app.use(express.static(path.join(root, 'dist')));
 app.get('*path', (_req, res) => res.sendFile(path.join(root, 'dist', 'index.html')));
 

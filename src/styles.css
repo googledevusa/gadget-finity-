@@ -57,3 +57,8 @@
 @media(max-width:700px){.product-art{height:185px}}
 
 .category-art img{padding:0;object-fit:cover;mix-blend-mode:normal}
+
+.whatsapp-float{animation:whatsapp-soft-pulse 3s ease-in-out infinite}
+@keyframes whatsapp-soft-pulse{0%,100%{box-shadow:0 7px 24px #102d1d40}50%{box-shadow:0 8px 25px #20c76a65,0 0 0 8px #20c76a20}}
+.whatsapp-float:hover{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){.whatsapp-float{animation:none}}

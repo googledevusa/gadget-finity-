@@ -55,3 +55,5 @@
 .product-art{height:260px}
 @media(max-width:1050px){.product-art{height:235px}}
 @media(max-width:700px){.product-art{height:185px}}
+
+.category-art img{padding:0;object-fit:cover;mix-blend-mode:normal}

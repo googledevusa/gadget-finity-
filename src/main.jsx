@@ -182,12 +182,14 @@ function sortSectionProducts(products, sort) {
 }
 
 function ProductRail({ section, sectionIndex, products, addToCart, onOpen, emptyMessage }) {
-  const { id, title, accent, eyebrow, note, layout='rail' } = section;
+  const { id, title, accent, eyebrow, note, layout='rail', bannerImage, bannerTitle, bannerHeadline, bannerButtonText, bannerButtonUrl } = section;
+  const hasBanner = Boolean(bannerImage || bannerTitle || bannerHeadline || (bannerButtonText && bannerButtonUrl));
   const railId = `rail-${String(id||title).replace(/\W/g, '').toLowerCase()}`;
   const scroll = direction => document.getElementById(railId)?.scrollBy({left: direction * 320, behavior:'smooth'});
   return <section className={`product-section product-section--${layout}`} id={sectionIndex===0?'shop':undefined}>
     <div className="rail-heading"><SectionHeading eyebrow={eyebrow} title={title} accent={accent} note={note} link="See everything"/><div className="rail-controls">{layout==='rail'&&<><button onClick={() => scroll(-1)} aria-label="Scroll left"><ArrowLeft size={17}/></button><button onClick={() => scroll(1)} aria-label="Scroll right"><ArrowRight size={17}/></button></>}</div></div>
     {products.length ? <div className={layout==='grid'?'product-section-grid':'product-rail'} id={railId}>{products.map((p,i) => <ProductCard key={p.id} product={p} index={i} addToCart={addToCart} onOpen={onOpen}/>)}</div> : <div className="empty-state"><span>✳</span><b>{emptyMessage || 'Good things are on their way.'}</b><small>Give us a little moment, or try another category.</small></div>}
+    {hasBanner&&<aside className={`section-banner${bannerImage?' section-banner--image':''}`} style={bannerImage?{'--section-banner-image':`url("${bannerImage}")`}:undefined}><div className="section-banner-copy">{bannerTitle&&<span>{bannerTitle}</span>}{bannerHeadline&&<h3>{bannerHeadline}</h3>}{bannerButtonText&&bannerButtonUrl&&<a href={bannerButtonUrl}>{bannerButtonText}<ArrowUpRight size={16}/></a>}</div></aside>}
   </section>;
 }
 

@@ -57,22 +57,36 @@ const adminCookie = (res, token, maxAge = 14400) => {
   res.set('Set-Cookie', `gf_admin=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure}`);
 };
 const wooFetch = async (endpoint, options = {}) => {
-  const url = `${apiRoot}/wp-json/wc/v3/${endpoint}`;
   const requestOptions = {
     ...options,
     headers: { Authorization: wooAuth(), ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
     signal: options.signal || AbortSignal.timeout(15000),
   };
-  const response = await fetch(url, requestOptions);
-  // Some hosting/WAF setups reject Basic Authorization headers even over HTTPS.
-  // WooCommerce supports query-string credentials over HTTPS as a server-side fallback.
-  if (![401, 403].includes(response.status) || !key || !secret) return response;
-  const fallbackUrl = new URL(url);
-  fallbackUrl.searchParams.set('consumer_key', key);
-  fallbackUrl.searchParams.set('consumer_secret', secret);
-  const fallbackHeaders = { ...requestOptions.headers };
-  delete fallbackHeaders.Authorization;
-  return fetch(fallbackUrl, { ...requestOptions, headers: fallbackHeaders });
+  const roots = [...new Set([apiRoot, 'https://admin.gadgetfinity.store'].filter(Boolean))];
+  let lastResponse;
+  let lastError;
+  for (const rootUrl of roots) {
+    const url = `${rootUrl}/wp-json/wc/v3/${endpoint}`;
+    try {
+      const response = await fetch(url, requestOptions);
+      if (response.ok) return response;
+      lastResponse = response;
+      // Some hosting/WAF setups reject Basic Authorization headers even over HTTPS.
+      // WooCommerce supports query-string credentials over HTTPS as a server-side fallback.
+      if ([401, 403].includes(response.status) && key && secret) {
+        const fallbackUrl = new URL(url);
+        fallbackUrl.searchParams.set('consumer_key', key);
+        fallbackUrl.searchParams.set('consumer_secret', secret);
+        const fallbackHeaders = { ...requestOptions.headers };
+        delete fallbackHeaders.Authorization;
+        const fallbackResponse = await fetch(fallbackUrl, { ...requestOptions, headers: fallbackHeaders });
+        if (fallbackResponse.ok) return fallbackResponse;
+        lastResponse = fallbackResponse;
+      }
+    } catch (error) { lastError = error; }
+  }
+  if (lastResponse) return lastResponse;
+  throw lastError || new Error('WooCommerce is unavailable.');
 };
 const pocketBaseToken = async () => {
   if (!pocketBaseApiUrl || !pocketBaseEmail || !pocketBasePassword) throw new Error('PocketBase is not configured on the server.');

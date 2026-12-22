@@ -1,3 +1,4 @@
-.header-shop-button{height:35px;display:flex;align-items:center;justify-content:center;gap:5px;padding:0 11px;border:1px solid #ed783c;border-radius:4px;background:#fff;color:#d86531;font-size:10px;font-weight:700;white-space:nowrap;cursor:pointer;transition:background .18s,color .18s}
-.header-shop-button:hover{background:#f27635;color:#fff}
+.header-shop-button{height:37px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;border:0;border-radius:5px;background:linear-gradient(135deg,#ff9a43,#f26a2b);color:#fff;box-shadow:0 4px 12px #ef742f35;font-size:10px;font-weight:700;white-space:nowrap;cursor:pointer;transition:transform .18s,box-shadow .18s,filter .18s}
+.header-shop-button:hover{transform:translateY(-2px);filter:saturate(1.12);box-shadow:0 7px 16px #ef742f50}
+.header-shop-button:focus-visible{outline:2px solid #171717;outline-offset:3px}
 @media(max-width:700px){.header-shop-button{width:32px;height:32px;padding:0;border-radius:50%}.header-shop-button span{display:none}.header-shop-button svg{width:17px;height:17px}}

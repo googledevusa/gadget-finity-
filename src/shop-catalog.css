@@ -9,6 +9,12 @@
 .shop-filter-search input{width:100%;border:0;outline:0;background:transparent;font:inherit;font-size:10px;font-weight:400;color:#24221f}
 .shop-filter-group{min-width:0;margin:16px 0 0;padding:13px 0 0;border:0;border-top:1px solid #eeeae4}
 .shop-filter-group legend{padding:0;color:#282520;font-size:10px;font-weight:700}
+.shop-category-dropdown>summary{display:flex;align-items:center;gap:8px;list-style:none;color:#282520;font-size:10px;font-weight:700;cursor:pointer}
+.shop-category-dropdown>summary::-webkit-details-marker{display:none}
+.shop-category-dropdown>summary small{margin-left:auto;color:#958d83;font-size:8px;font-weight:400}
+.shop-category-dropdown>summary svg{flex:none;color:#8a837a;transition:transform .18s}
+.shop-category-dropdown[open]>summary svg{transform:rotate(180deg)}
+.shop-category-options{max-height:230px;overflow:auto;padding:2px 3px 3px 0}
 .shop-filter-check{display:flex;align-items:center;gap:8px;margin-top:10px;color:#5e5951;font-size:9px;cursor:pointer}
 .shop-filter-check input,.shop-filter-stock input{width:14px;height:14px;margin:0;accent-color:#ed773b}
 .shop-filter-check span{flex:1}

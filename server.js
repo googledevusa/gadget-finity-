@@ -56,11 +56,24 @@ const adminCookie = (res, token, maxAge = 14400) => {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
   res.set('Set-Cookie', `gf_admin=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure}`);
 };
-const wooFetch = async (endpoint, options = {}) => fetch(`${apiRoot}/wp-json/wc/v3/${endpoint}`, {
-  ...options,
-  headers: { Authorization: wooAuth(), ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
-  signal: options.signal || AbortSignal.timeout(15000),
-});
+const wooFetch = async (endpoint, options = {}) => {
+  const url = `${apiRoot}/wp-json/wc/v3/${endpoint}`;
+  const requestOptions = {
+    ...options,
+    headers: { Authorization: wooAuth(), ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
+    signal: options.signal || AbortSignal.timeout(15000),
+  };
+  const response = await fetch(url, requestOptions);
+  // Some hosting/WAF setups reject Basic Authorization headers even over HTTPS.
+  // WooCommerce supports query-string credentials over HTTPS as a server-side fallback.
+  if (![401, 403].includes(response.status) || !key || !secret) return response;
+  const fallbackUrl = new URL(url);
+  fallbackUrl.searchParams.set('consumer_key', key);
+  fallbackUrl.searchParams.set('consumer_secret', secret);
+  const fallbackHeaders = { ...requestOptions.headers };
+  delete fallbackHeaders.Authorization;
+  return fetch(fallbackUrl, { ...requestOptions, headers: fallbackHeaders });
+};
 const pocketBaseToken = async () => {
   if (!pocketBaseApiUrl || !pocketBaseEmail || !pocketBasePassword) throw new Error('PocketBase is not configured on the server.');
   if (pocketBaseAuth.token && pocketBaseAuth.expiresAt > Date.now() + 60_000) return pocketBaseAuth.token;
@@ -675,9 +688,7 @@ app.get('/gf-api/categories', async (_req, res) => {
 app.get('/gf-api/products', async (_req, res) => {
   if (!key || !secret) return res.status(503).json({ error: 'WooCommerce API credentials are not configured.' });
   try {
-    const auth = Buffer.from(`${key}:${secret}`).toString('base64');
-    const headers = { Authorization: `Basic ${auth}` };
-    const request = endpoint => fetch(`${apiRoot}/wp-json/wc/v3/${endpoint}`, { headers, signal: AbortSignal.timeout(20000) });
+    const request = endpoint => wooFetch(endpoint, { signal: AbortSignal.timeout(20000) });
     const [productsResponse, categoriesResponse] = await Promise.all([
       request('products?per_page=100&page=1&status=publish'),
       request('products/categories?per_page=100&page=1'),

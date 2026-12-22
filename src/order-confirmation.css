@@ -1,0 +1,18 @@
+.order-success-page{display:block;min-height:0;padding-top:38px;padding-bottom:62px;text-align:left}
+.order-thank-you{display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:30px}
+.order-success-page .success-check{margin-bottom:14px}
+.order-success-page h1{margin:5px 0 8px;font-size:36px}
+.order-thank-you>p{max-width:560px;margin:3px auto;color:#7d766c;font-size:12px;line-height:1.7}
+.order-confirmation-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(250px,.85fr);gap:15px;align-items:start}
+.order-confirmation-card{min-width:0;padding:20px;border:1px solid #e8e3db;border-radius:7px;background:#fff}
+.order-confirmation-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:13px;border-bottom:1px solid #eeeae4}
+.order-confirmation-heading h2,.order-delivery-card h2{margin:5px 0 0;font-family:'Manrope',sans-serif;font-size:19px;letter-spacing:-.4px}
+.order-status-pill{padding:6px 10px;border-radius:20px;background:#fff1e6;color:#b96031;font-size:9px;font-weight:700;text-transform:capitalize}
+.order-receipt-item{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:11px;padding:12px 0;border-bottom:1px solid #f0ece6}
+.order-receipt-item>img{width:64px;height:64px;object-fit:contain;padding:5px;border-radius:4px;background:#f5f3ef;mix-blend-mode:multiply}
+.order-receipt-item>div{min-width:0}.order-receipt-item b,.order-receipt-item small{display:block}
+.order-receipt-item b{font-size:10px;line-height:1.5}.order-receipt-item small{margin-top:4px;color:#8c857c;font-size:9px}.order-receipt-item>strong{font-size:10px;white-space:nowrap}
+.order-receipt-totals{padding-top:8px}.order-receipt-totals>div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;color:#777168;font-size:10px}.order-receipt-totals b{color:#292622}.order-receipt-total{margin-top:3px;padding-top:12px!important;border-top:1px solid #eeeae4;font-size:12px!important}.order-receipt-total b{font-size:15px}
+.order-delivery-card> .shop-overline{display:block}.order-delivery-card h2{margin-bottom:16px}.order-delivery-card>b{font-size:11px}.order-delivery-card>p{margin:7px 0 12px;color:#6f695f;font-size:10px;line-height:1.7}.order-contact-details{display:grid;gap:6px;padding-top:12px;border-top:1px solid #eeeae4;color:#6f695f;font-size:9px;overflow-wrap:anywhere}.order-payment-summary{display:grid;gap:5px;margin-top:15px;padding:11px;border-radius:4px;background:#f7f5f1}.order-payment-summary small{color:#90887e;font-size:8px;letter-spacing:.7px}.order-payment-summary b{font-size:10px}
+.order-success-page .order-success-actions{justify-content:center;margin-top:20px}.order-success-page .order-success-actions .shop-primary{margin-top:0}
+@media(max-width:650px){.order-success-page{padding-top:24px;padding-bottom:80px}.order-success-page h1{font-size:29px}.order-confirmation-grid{grid-template-columns:1fr;gap:10px}.order-confirmation-card{padding:15px}.order-confirmation-heading h2,.order-delivery-card h2{font-size:17px}.order-receipt-item{grid-template-columns:56px minmax(0,1fr) auto;gap:8px}.order-receipt-item>img{width:56px;height:56px}.order-receipt-item b,.order-receipt-item>strong{font-size:9px}.order-thank-you>p{font-size:10px}}

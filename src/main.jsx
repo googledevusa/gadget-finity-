@@ -19,6 +19,7 @@ import './shop-catalog.css';
 import './product-image-sizing.css';
 import './header-shop.css';
 import './product-lightbox.css';
+import './order-confirmation.css';
 
 const FALLBACK_PHOTO = 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=850&q=82';
 const money = value => value ? `৳ ${Number(value).toLocaleString('en-BD')}` : '';
@@ -286,7 +287,7 @@ function App() {
   const [policySlug, setPolicySlug] = useState(()=>decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1)||''));
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [order, setOrder] = useState(null);
+  const [order, setOrder] = useState(()=>{try{return JSON.parse(sessionStorage.getItem('gf-last-order')||'null');}catch{return null;}});
   const [user, setUser] = useState(null);
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState('');
@@ -372,7 +373,7 @@ function App() {
     {page==='policy'&&<PolicyPage slug={policySlug} goHome={goHome} pages={storeConfig.pages}/>}
     {page==='product'&&selectedProduct&&<ProductPage product={selectedProduct} products={catalog.products} addToCart={addToCart} buyNow={buyNow} goBack={goHome}/>}
     {page==='cart'&&<CartPage cart={cart} updateQty={updateQty} remove={removeFromCart} checkout={goCheckout} shop={goHome}/>}
-    {page==='checkout'&&<CheckoutPage cart={cart} user={user} shop={goHome} backToCart={goCart} onSubmitted={placed=>{setOrder(placed);if(placed.accountCreated&&placed.account)setUser(placed.account);setCart([]);navigate('success','/order-complete');}}/>}
+    {page==='checkout'&&<CheckoutPage cart={cart} user={user} shop={goHome} backToCart={goCart} onSubmitted={placed=>{setOrder(placed);try{sessionStorage.setItem('gf-last-order',JSON.stringify(placed));}catch{}if(placed.accountCreated&&placed.account)setUser(placed.account);setCart([]);navigate('success','/order-complete');}}/>}
     {page==='success'&&<OrderSuccess order={order} shop={goHome} openAccount={goAccount}/>}
     {page==='account'&&<AccountPage user={user} setUser={setUser} goHome={goHome}/>}
     <Footer config={storeConfig}/><MobileNav active={active} setActive={setActive} cartCount={cartCount} onAccount={goAccount} onShop={goShop}/><WhatsAppFloat/>

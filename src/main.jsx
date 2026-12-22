@@ -15,6 +15,7 @@ import AdminDashboard from './admin-dashboard.jsx';
 import defaultStoreConfig from '../storefront-config.json';
 import './styles.css';
 import './shop-pages.css';
+import './shop-catalog.css';
 
 const FALLBACK_PHOTO = 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=850&q=82';
 const money = value => value ? `৳ ${Number(value).toLocaleString('en-BD')}` : '';
@@ -26,7 +27,7 @@ function Brand({ footer = false, footerConfig, site = {} }) {
   </a>;
 }
 
-function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccount, onOpenProduct, onStoreLocator, site, navigation }) {
+function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccount, onOpenProduct, onStoreLocator, onShop, site, navigation }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
@@ -97,7 +98,7 @@ function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccou
       </div>
       {searchOpen && <div className="mobile-search-wrap wrap"><div className="mobile-search"><Search size={18}/><input autoFocus value={query} onFocus={() => setSearchFocused(true)} onBlur={() => setTimeout(() => setSearchFocused(false), 140)} onKeyDown={searchKeyDown} onChange={e => setQuery(e.target.value)} placeholder="Search gadgets, brands, and more"/><button onClick={() => {setSearchOpen(false);setSearchFocused(false);}} aria-label="Close search"><X size={18}/></button></div>{searchResults(true)}</div>}
       <nav className={`nav wrap ${menuOpen ? 'nav--open' : ''}`}>
-        {primaryItems.map((item,index) => <a key={`${item.id}-${index}`} className={active === item.id ? 'active' : ''} href={item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noreferrer' : undefined} onClick={() => {if (!item.external) setActive(item.id);setMenuOpen(false);}}>{item.label}{item.id === 'categories' && <ChevronDown size={12}/>}</a>)}
+        {primaryItems.map((item,index) => <a key={`${item.id}-${index}`} className={active === item.id ? 'active' : ''} href={item.id==='shop'?'/shop':item.href} target={item.external ? '_blank' : undefined} rel={item.external ? 'noreferrer' : undefined} onClick={event => {if(item.id==='shop'){event.preventDefault();onShop();}else if (!item.external) setActive(item.id);setMenuOpen(false);}}>{item.label}{item.id === 'categories' && <ChevronDown size={12}/>}</a>)}
         <span className="nav-spacer"/><span className="nav-note"><span/> Curated for your kind of day</span>
       </nav>
     </header>
@@ -208,6 +209,30 @@ function CategoryPage({ category, categories, products, addToCart, openProduct, 
   return <main className="shop-page category-page"><div className="shop-breadcrumb"><button onClick={goHome}>Home</button><ChevronRight size={13}/><button onClick={goAllCategories}>All categories</button><ChevronRight size={13}/><span>{category?categoryLabel(category):'Loading category'}</span></div>{category&&<><div className="category-page-hero"><img src={categoryPhoto(category,products)} alt=""/><div><span className="shop-overline">WOOCommerce CATEGORY</span><h1>{categoryLabel(category)} <em>for you.</em></h1><p>{matches.length} {matches.length===1?'product':'products'} in this category</p></div></div><div className="category-page-toolbar"><div><span className="shop-overline">SHOP BY CATEGORY</span><h2>{categoryLabel(category)} products</h2></div><button className="shop-secondary" onClick={goAllCategories}>Browse all categories <ArrowRight size={15}/></button></div>{loading?<div className="empty-state">Loading WooCommerce products…</div>:matches.length?<div className="category-product-grid">{matches.map((product,index)=><ProductCard key={product.id} product={product} index={index} addToCart={addToCart} onOpen={openProduct}/>)}</div>:<div className="empty-state"><span>✳</span><b>No products in this category yet.</b><small>Browse another WooCommerce category to find your next favourite.</small><button className="shop-primary" onClick={goAllCategories}>See all categories <ArrowRight size={15}/></button></div>}</>}</main>;
 }
 
+function ShopPage({ products, categories, addToCart, openProduct, goHome, loading }) {
+  const [categoryIds,setCategoryIds]=useState([]);
+  const [query,setQuery]=useState('');
+  const [minPrice,setMinPrice]=useState('');
+  const [maxPrice,setMaxPrice]=useState('');
+  const [inStockOnly,setInStockOnly]=useState(false);
+  const [sort,setSort]=useState('featured');
+  const toggleCategory=id=>setCategoryIds(current=>current.includes(String(id))?current.filter(value=>value!==String(id)):[...current,String(id)]);
+  const clearFilters=()=>{setCategoryIds([]);setQuery('');setMinPrice('');setMaxPrice('');setInStockOnly(false);setSort('featured');};
+  const matches=products.filter(product=>{
+    const price=Number(product.price)||0;
+    return (!query||`${product.name||''} ${product.sku||''}`.toLowerCase().includes(query.toLowerCase()))
+      && (!categoryIds.length||product.categories?.some(category=>categoryIds.includes(String(category.id))))
+      && (!minPrice||price>=Number(minPrice))&&(!maxPrice||price<=Number(maxPrice))
+      && (!inStockOnly||product.stock_status==='instock');
+  });
+  if(sort==='newest')matches.sort((a,b)=>new Date(b.date_created||0)-new Date(a.date_created||0));
+  if(sort==='price-low')matches.sort((a,b)=>(Number(a.price)||0)-(Number(b.price)||0));
+  if(sort==='price-high')matches.sort((a,b)=>(Number(b.price)||0)-(Number(a.price)||0));
+  if(sort==='name')matches.sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+  const sortedCategories=[...categories].filter(category=>category.slug!=='uncategorized').sort((a,b)=>categoryLabel(a).localeCompare(categoryLabel(b)));
+  return <main className="shop-page shop-all-page"><div className="shop-breadcrumb"><button onClick={goHome}>Home</button><ChevronRight size={13}/><span>Shop all</span></div><div className="shop-page-heading"><span className="shop-overline">THE FULL GADGET FINITY COLLECTION</span><h1>Shop all <em>the good stuff.</em></h1><p>Explore every product in our WooCommerce catalog and find your next favourite.</p></div><div className="shop-all-layout"><aside className="shop-filter-panel"><div className="shop-filter-heading"><div><span className="shop-overline">NARROW IT DOWN</span><h2>Filters</h2></div><button type="button" onClick={clearFilters}>Clear all</button></div><label className="shop-filter-search"><span>Search products</span><div><Search size={15}/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Name or product code"/></div></label><fieldset className="shop-filter-group"><legend>Categories</legend>{sortedCategories.map(category=><label className="shop-filter-check" key={category.id}><input type="checkbox" checked={categoryIds.includes(String(category.id))} onChange={()=>toggleCategory(category.id)}/><span>{categoryLabel(category)}</span><small>{category.count||0}</small></label>)}</fieldset><fieldset className="shop-filter-group"><legend>Price range (৳)</legend><div className="shop-price-fields"><input type="number" min="0" value={minPrice} onChange={event=>setMinPrice(event.target.value)} placeholder="Min" aria-label="Minimum price"/><span>to</span><input type="number" min="0" value={maxPrice} onChange={event=>setMaxPrice(event.target.value)} placeholder="Max" aria-label="Maximum price"/></div></fieldset><label className="shop-filter-stock"><input type="checkbox" checked={inStockOnly} onChange={event=>setInStockOnly(event.target.checked)}/> In stock only</label></aside><section className="shop-all-results"><div className="shop-all-toolbar"><p>{loading?'Loading products…':`${matches.length} ${matches.length===1?'product':'products'}`}</p><label>Sort by<select value={sort} onChange={event=>setSort(event.target.value)}><option value="featured">Featured</option><option value="newest">Newest</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></label></div>{loading?<div className="empty-state">Loading the full WooCommerce catalog…</div>:matches.length?<div className="shop-all-product-grid">{matches.map((product,index)=><ProductCard key={product.id} product={product} index={index} addToCart={addToCart} onOpen={openProduct}/>)}</div>:<div className="empty-state"><span>✳</span><b>No products match these filters.</b><small>Try adjusting your search or clear the filters to see the full catalog.</small><button className="shop-primary" onClick={clearFilters}>Clear filters</button></div>}</section></div></main>;
+}
+
 function OfferBanner({ onShop }) {
   return <section className="offer-banner" id="deals"><div className="offer-orb"/><div className="offer-content"><span className="eyebrow"><i/> THE LITTLE THINGS ADD UP</span><h2>A good find.<br/><em>An even better price.</em></h2><p>Find the good deals tucked into every corner of the store.</p><button className="button button--dark" onClick={onShop}>Find a good deal <ArrowUpRight size={16}/></button></div><div className="offer-side"><span>GF / DEALS</span><div className="offer-stamp"><b>GOOD<br/>FIND!</b><small>HAPPY SHOPPING</small></div></div><span className="offer-coords">23°48' N / 90°24' E</span></section>;
 }
@@ -231,9 +256,9 @@ function WhatsAppFloat() {
   </a>;
 }
 
-function MobileNav({ active, setActive, cartCount, onAccount }) {
+function MobileNav({ active, setActive, cartCount, onAccount, onShop }) {
   const tabs = [[Laptop,'Home','home'],[Menu,'Shop','shop'],[Sparkles,'Deals','deals'],[CircleUserRound,'Account','account']];
-  return <nav className="mobile-nav">{tabs.map(([Icon,label,id]) => <a href={id === 'account' ? '/account' : `#${id}`} onClick={e=>{setActive(id);if(id==='account'){e.preventDefault();onAccount();}}} className={active === id ? 'active' : ''} key={id}><span className="mobile-tab-icon"><Icon size={20}/>{id === 'shop' && cartCount > 0 && <b>{cartCount}</b>}</span><small>{label}</small></a>)}</nav>;
+  return <nav className="mobile-nav">{tabs.map(([Icon,label,id]) => <a href={id === 'account' ? '/account' : id==='shop'?'/shop':`#${id}`} onClick={e=>{setActive(id);if(id==='account'){e.preventDefault();onAccount();}if(id==='shop'){e.preventDefault();onShop();}}} className={active === id ? 'active' : ''} key={id}><span className="mobile-tab-icon"><Icon size={20}/>{id === 'shop' && cartCount > 0 && <b>{cartCount}</b>}</span><small>{label}</small></a>)}</nav>;
 }
 
 function ProductModal({ product, close, addToCart }) {
@@ -251,7 +276,7 @@ function App() {
   const [selected, setSelected] = useState('All');
   const [active, setActive] = useState('home');
   const [cart, setCart] = useState(()=>{try{return JSON.parse(localStorage.getItem('gf-cart')||'[]')}catch{return []}});
-  const pathPage=()=>window.location.pathname==='/admin'?'admin':window.location.pathname.startsWith('/product/')?'product':window.location.pathname.startsWith('/category/')?'category':window.location.pathname==='/categories'?'categories':window.location.pathname.startsWith('/page/')?'policy':window.location.pathname==='/store-locator'?'store-locator':window.location.pathname==='/cart'?'cart':window.location.pathname==='/checkout'?'checkout':window.location.pathname==='/order-complete'?'success':window.location.pathname==='/account'?'account':'home';
+  const pathPage=()=>window.location.pathname==='/admin'?'admin':window.location.pathname.startsWith('/product/')?'product':window.location.pathname.startsWith('/category/')?'category':window.location.pathname==='/categories'?'categories':window.location.pathname==='/shop'?'shop':window.location.pathname.startsWith('/page/')?'policy':window.location.pathname==='/store-locator'?'store-locator':window.location.pathname==='/cart'?'cart':window.location.pathname==='/checkout'?'checkout':window.location.pathname==='/order-complete'?'success':window.location.pathname==='/account'?'account':'home';
   const [page, setPage] = useState(pathPage);
   const [categorySlug, setCategorySlug] = useState(()=>decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1)||''));
   const [policySlug, setPolicySlug] = useState(()=>decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1)||''));
@@ -305,6 +330,7 @@ function App() {
   const goAccount=()=>{setActive('account');navigate('account','/account');};
   const goStoreLocator=()=>navigate('store-locator','/store-locator');
   const goAllCategories=()=>navigate('categories','/categories');
+  const goShop=()=>{setActive('shop');navigate('shop','/shop');};
   const openCategory=category=>{if(!category?.slug)return;setCategorySlug(category.slug);navigate('category',`/category/${encodeURIComponent(category.slug)}`);};
   const buyNow=(product,quantity)=>{addToCart(product,quantity,false);goCheckout();};
   const cartCount=cart.reduce((sum,item)=>sum+item.quantity,0);
@@ -321,7 +347,7 @@ function App() {
   const scrollShop = () => {document.querySelector('#shop')?.scrollIntoView({behavior:'smooth'}); setActive('shop');};
   const chooseCategory = label => {setSelected(label);setActive('categories');};
   return <div className="app-shell">
-    <Header cartCount={cartCount} active={active} setActive={setActive} query={query} setQuery={setQuery} onCart={()=>setDrawerOpen(true)} onAccount={goAccount} onOpenProduct={openProduct} onStoreLocator={goStoreLocator} site={storeConfig.site} navigation={storeConfig.navigation}/>
+    <Header cartCount={cartCount} active={active} setActive={setActive} query={query} setQuery={setQuery} onCart={()=>setDrawerOpen(true)} onAccount={goAccount} onOpenProduct={openProduct} onStoreLocator={goStoreLocator} onShop={goShop} site={storeConfig.site} navigation={storeConfig.navigation}/>
     {page==='home'&&<main>
       <div className="hero-wrap wrap"><Hero config={storeConfig.hero}/></div>
       <div className="wrap"><ServiceStrip/><Categories categories={catalog.categories} products={catalog.products} onSelectCategory={openCategory} onAllCategories={goAllCategories}/>
@@ -335,6 +361,7 @@ function App() {
     </main>}
     {page==='store-locator'&&<StoreLocatorPage goHome={goHome}/>}
     {page==='admin'&&<AdminDashboard/>}
+    {page==='shop'&&<ShopPage products={catalog.products} categories={catalog.categories} addToCart={addToCart} openProduct={openProduct} goHome={goHome} loading={loading}/>}
     {page==='categories'&&<AllCategoriesPage categories={catalog.categories} products={catalog.products} openCategory={openCategory} goHome={goHome} loading={loading}/>}
     {page==='category'&&<CategoryPage category={catalog.categories.find(item=>item.slug===categorySlug)} categories={catalog.categories} products={catalog.products} addToCart={addToCart} openProduct={openProduct} openCategory={openCategory} goAllCategories={goAllCategories} goHome={goHome} loading={loading}/>}
     {page==='policy'&&<PolicyPage slug={policySlug} goHome={goHome} pages={storeConfig.pages}/>}
@@ -343,7 +370,7 @@ function App() {
     {page==='checkout'&&<CheckoutPage cart={cart} user={user} shop={goHome} backToCart={goCart} onSubmitted={placed=>{setOrder(placed);if(placed.accountCreated&&placed.account)setUser(placed.account);setCart([]);navigate('success','/order-complete');}}/>}
     {page==='success'&&<OrderSuccess order={order} shop={goHome} openAccount={goAccount}/>}
     {page==='account'&&<AccountPage user={user} setUser={setUser} goHome={goHome}/>}
-    <Footer config={storeConfig}/><MobileNav active={active} setActive={setActive} cartCount={cartCount} onAccount={goAccount}/><WhatsAppFloat/>
+    <Footer config={storeConfig}/><MobileNav active={active} setActive={setActive} cartCount={cartCount} onAccount={goAccount} onShop={goShop}/><WhatsAppFloat/>
     {toast && <div className="toast"><span><Check size={15}/></span>{toast}</div>}
     <CartDrawer open={drawerOpen} close={()=>setDrawerOpen(false)} cart={cart} updateQty={updateQty} remove={removeFromCart} checkout={goCheckout} continueShopping={goHome}/>
   </div>;

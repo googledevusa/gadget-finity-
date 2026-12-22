@@ -655,14 +655,29 @@ app.get('/gf-api/products', async (_req, res) => {
   try {
     const auth = Buffer.from(`${key}:${secret}`).toString('base64');
     const headers = { Authorization: `Basic ${auth}` };
+    const request = endpoint => fetch(`${apiRoot}/wp-json/wc/v3/${endpoint}`, { headers, signal: AbortSignal.timeout(20000) });
     const [productsResponse, categoriesResponse] = await Promise.all([
-      fetch(`${apiRoot}/wp-json/wc/v3/products?per_page=100&status=publish`, { headers, signal: AbortSignal.timeout(15000) }),
-      fetch(`${apiRoot}/wp-json/wc/v3/products/categories?per_page=100`, { headers, signal: AbortSignal.timeout(15000) }),
+      request('products?per_page=100&page=1&status=publish'),
+      request('products/categories?per_page=100&page=1'),
     ]);
     if (!productsResponse.ok) throw new Error(`Products API returned ${productsResponse.status}`);
-    const products = await productsResponse.json();
-    const categories = categoriesResponse.ok ? await categoriesResponse.json() : [];
-    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    const [firstProducts, firstCategories] = await Promise.all([
+      productsResponse.json(), categoriesResponse.ok ? categoriesResponse.json() : Promise.resolve([]),
+    ]);
+    const productPages = Math.min(20, Number(productsResponse.headers.get('x-wp-totalpages')) || 1);
+    const categoryPages = categoriesResponse.ok ? Math.min(10, Number(categoriesResponse.headers.get('x-wp-totalpages')) || 1) : 0;
+    const [laterProducts, laterCategories] = await Promise.all([
+      Promise.all(Array.from({ length: productPages - 1 }, (_, index) => request(`products?per_page=100&page=${index + 2}&status=publish`))),
+      Promise.all(Array.from({ length: categoryPages - 1 }, (_, index) => request(`products/categories?per_page=100&page=${index + 2}`))),
+    ]);
+    if (laterProducts.some(response => !response.ok)) throw new Error('A WooCommerce product page could not be loaded.');
+    const [productGroups, categoryGroups] = await Promise.all([
+      Promise.all(laterProducts.map(response => response.json())),
+      Promise.all(laterCategories.filter(response => response.ok).map(response => response.json())),
+    ]);
+    const products = [firstProducts, ...productGroups].flat();
+    const categories = [firstCategories, ...categoryGroups].flat();
+    res.set('Cache-Control', 'no-store');
     res.json({ products, categories, source: 'woocommerce' });
   } catch (error) {
     console.error('WooCommerce request failed:', error.message);

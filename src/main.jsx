@@ -193,6 +193,10 @@ function ProductRail({ section, sectionIndex, products, addToCart, onOpen, empty
   </section>;
 }
 
+function CatalogLoadError({ onRetry }) {
+  return <div className="catalog-load-error" role="status"><span>We couldn’t load the live product catalog.</span><button onClick={onRetry}>Try again</button></div>;
+}
+
 function AllCategoriesPage({ categories, products, openCategory, goHome, loading }) {
   const all = [...categories].filter(category => category.slug !== 'uncategorized').sort((a,b)=>categoryLabel(a).localeCompare(categoryLabel(b)));
   return <main className="shop-page all-categories-page"><div className="shop-breadcrumb"><button onClick={goHome}>Home</button><ChevronRight size={13}/><span>All categories</span></div><div className="shop-page-heading"><span className="shop-overline">BROWSE THE WOOCommerce CATALOG</span><h1>Find your <em>category.</em></h1><p>Explore categories straight from the Gadget Finity product catalog.</p></div>{loading?<div className="empty-state">Loading WooCommerce categories…</div>:all.length?<div className="all-category-grid">{all.map((category,index)=><button className="all-category-card" key={category.id} onClick={()=>openCategory(category)}><span className="all-category-image"><img src={categoryPhoto(category,products)} alt="" loading="lazy"/><i>{String(index+1).padStart(2,'0')}</i></span><span className="all-category-info"><b>{categoryLabel(category)}</b><small>{productsInCategory(products,category).length} {productsInCategory(products,category).length===1?'product':'products'}</small><ArrowUpRight size={16}/></span></button>)}</div>:<div className="empty-state">No categories are available right now.</div>}</main>;
@@ -239,7 +243,8 @@ function ProductModal({ product, close, addToCart }) {
 }
 
 function App() {
-  const [catalog, setCatalog] = useState({products:[],categories:[]});
+  const [catalog, setCatalog] = useState(()=>{try{const saved=JSON.parse(localStorage.getItem('gf-catalog-cache')||'null');return saved&&Array.isArray(saved.products)?saved:{products:[],categories:[]};}catch{return {products:[],categories:[]};}});
+  const [catalogError,setCatalogError]=useState(false);
   const [storeConfig,setStoreConfig] = useState(defaultStoreConfig);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
@@ -256,7 +261,13 @@ function App() {
   const [user, setUser] = useState(null);
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState('');
-  useEffect(() => { fetch('/gf-api/products').then(r=>{if(!r.ok)throw new Error();return r.json();}).then(data=>{setCatalog(data);if(window.location.pathname.startsWith('/product/')){const slug=decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1));setSelectedProduct(data.products.find(p=>p.slug===slug||String(p.id)===slug)||null);}}).catch(()=>{}).finally(()=>setLoading(false)); }, []);
+  const refreshCatalog=async()=>{try{const response=await fetch('/gf-api/products',{cache:'no-store'});if(!response.ok)throw new Error(`HTTP ${response.status}`);const data=await response.json();if(!Array.isArray(data.products)||!Array.isArray(data.categories))throw new Error('Invalid catalog response');setCatalog(data);localStorage.setItem('gf-catalog-cache',JSON.stringify(data));setCatalogError(false);if(window.location.pathname.startsWith('/product/')){const slug=decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1));setSelectedProduct(data.products.find(p=>p.slug===slug||String(p.id)===slug)||null);}}catch{setCatalogError(true);}finally{setLoading(false);}};
+  useEffect(() => {
+    refreshCatalog();
+    const onFocus=()=>refreshCatalog();
+    window.addEventListener('focus',onFocus);
+    return()=>window.removeEventListener('focus',onFocus);
+  }, []);
   useEffect(() => {
     let active=true;
     const applyConfig=config=>{if(active&&config)setStoreConfig({...defaultStoreConfig,...config,site:{...defaultStoreConfig.site,...(config.site||{})},navigation:{...defaultStoreConfig.navigation,...(config.navigation||{})}});};
@@ -300,7 +311,10 @@ function App() {
   const visibleProducts = filtered;
   const homeProductSections=(storeConfig.productSections||[]).map((section,index)=>{
     let products=visibleProducts;
-    if(section.categoryId)products=products.filter(product=>product.categories?.some(category=>String(category.id)===String(section.categoryId)));
+    if(section.categoryId){
+      const selectedCategoryExists=catalog.categories.some(category=>String(category.id)===String(section.categoryId));
+      if(selectedCategoryExists)products=products.filter(product=>product.categories?.some(category=>String(category.id)===String(section.categoryId)));
+    }
     products=sortSectionProducts(products,section.sort).slice(Number(section.offset)||0,(Number(section.offset)||0)+(Number(section.limit)||6));
     return {section,index,products};
   });
@@ -311,6 +325,7 @@ function App() {
     {page==='home'&&<main>
       <div className="hero-wrap wrap"><Hero config={storeConfig.hero}/></div>
       <div className="wrap"><ServiceStrip/><Categories categories={catalog.categories} products={catalog.products} onSelectCategory={openCategory} onAllCategories={goAllCategories}/>
+        {catalogError&&catalog.products.length===0&&<CatalogLoadError onRetry={refreshCatalog}/>}
         {homeProductSections.map(({section,index,products})=><ProductRail key={section.id} section={{...section,...(query?{title:'Found your',accent:'search.',note:`A few good things for “${query}”.`}:{})}} sectionIndex={index} products={products} addToCart={addToCart} onOpen={openProduct} emptyMessage={loading?'Finding your next favourite…':'No products found in this section yet.'}/>)}
         <div className="collection-strip"><div className="collection-content"><span className="section-kicker">A FEW THINGS WE LOVE</span><h2>Make space for<br/><em>the good stuff.</em></h2><p>From your desk to your downtime, the little things can make a big difference.</p><button className="button button--light" onClick={scrollShop}>Take a peek<span><ArrowUpRight size={16}/></span></button></div><div className="collection-photo"><img className="collection-img" src="https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=1500&q=85" alt="A bright, creative workspace" onError={e=>e.currentTarget.style.display="none"}/><div className="photo-label"><i/> A LITTLE INSPIRATION</div></div><span className="collection-seal">GOOD<br/>THINGS<br/>INSIDE <ArrowDownRight size={18}/></span></div>
         <OfferBanner onShop={scrollShop}/>

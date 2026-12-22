@@ -18,6 +18,7 @@ import './shop-pages.css';
 import './shop-catalog.css';
 import './product-image-sizing.css';
 import './header-shop.css';
+import './product-lightbox.css';
 
 const FALLBACK_PHOTO = 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=850&q=82';
 const money = value => value ? `৳ ${Number(value).toLocaleString('en-BD')}` : '';

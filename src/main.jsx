@@ -20,6 +20,7 @@ import './product-image-sizing.css';
 import './header-shop.css';
 import './product-lightbox.css';
 import './order-confirmation.css';
+import './order-tracker.css';
 
 const FALLBACK_PHOTO = 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=850&q=82';
 const money = value => value ? `৳ ${Number(value).toLocaleString('en-BD')}` : '';
@@ -31,7 +32,7 @@ function Brand({ footer = false, footerConfig, site = {} }) {
   </a>;
 }
 
-function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccount, onOpenProduct, onStoreLocator, onShop, site, navigation }) {
+function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccount, onOpenProduct, onStoreLocator, onTrackOrder, onShop, site, navigation }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
@@ -80,7 +81,8 @@ function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccou
   const renderAnnouncementLinks = (items, className, label) => <nav className={`announcement-side ${className}`} aria-label={label}>{items.map((item,index) => {
     const link = normalizeLink(item.url);
     const isLocator = link.href.replace(/\/$/,'') === '/store-locator';
-    return <a key={`${item.label}-${index}`} href={link.href} target={link.external ? '_blank' : undefined} rel={link.external ? 'noreferrer' : undefined} onClick={isLocator ? event=>{event.preventDefault();onStoreLocator();} : undefined}>{item.label}</a>;
+    const isTrackOrder=/track\s*order/i.test(item.label);
+    return <a key={`${item.label}-${index}`} href={isTrackOrder?'#track-order':link.href} target={!isTrackOrder&&link.external ? '_blank' : undefined} rel={!isTrackOrder&&link.external ? 'noreferrer' : undefined} onClick={isTrackOrder?event=>{event.preventDefault();onTrackOrder();}:isLocator ? event=>{event.preventDefault();onStoreLocator();} : undefined}>{item.label}</a>;
   })}</nav>;
   return <>
     <div className="announcement" aria-label="Gadget Finity links and announcements">
@@ -261,6 +263,20 @@ function WhatsAppFloat() {
   </a>;
 }
 
+function OrderTrackerDialog({close}) {
+  const [orderId,setOrderId]=useState('');
+  const [phone,setPhone]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [result,setResult]=useState(null);
+  useEffect(()=>{const onKeyDown=event=>event.key==='Escape'&&close();window.addEventListener('keydown',onKeyDown);return()=>window.removeEventListener('keydown',onKeyDown);},[close]);
+  const search=async event=>{event.preventDefault();setBusy(true);setError('');setResult(null);try{const response=await fetch('/gf-api/order-tracking',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({order_id:orderId,phone})});const data=await response.json();if(!response.ok)throw new Error(data.error||'We could not find that order.');setResult(data);}catch(reason){setError(reason.message||'Order tracking is temporarily unavailable.');}finally{setBusy(false);}};
+  const status=String(result?.status||'').replace(/-/g,' ');
+  const address=result?.shipping?.address_1||result?.billing?.address_1;
+  const city=result?.shipping?.city||result?.billing?.city;
+  return <div className="order-tracker-backdrop" onMouseDown={event=>event.target===event.currentTarget&&close()}><section className="order-tracker-dialog" role="dialog" aria-modal="true" aria-labelledby="order-tracker-title"><button className="order-tracker-close" onClick={close} aria-label="Close order tracker"><X size={19}/></button><span className="shop-overline">GADGET FINITY ORDER HELP</span><h2 id="order-tracker-title">Track your order</h2><p>Enter the order ID and the phone number used at checkout.</p><form onSubmit={search}><label>Order ID<input required value={orderId} onChange={event=>setOrderId(event.target.value)} placeholder="For example, 349" autoComplete="off"/></label><label>Phone number<input required type="tel" inputMode="tel" value={phone} onChange={event=>setPhone(event.target.value)} placeholder="01XXXXXXXXX" autoComplete="tel"/></label><button className="shop-primary" disabled={busy}>{busy?'Searching…':'Search order'} <Search size={16}/></button></form>{error&&<div className="order-tracker-error" role="alert">{error}</div>}{result&&<div className="order-tracker-result"><div className="order-tracker-result-heading"><div><span className="shop-overline">ORDER #{result.number}</span><h3>{status}</h3></div><span className="order-status-pill">{status}</span></div>{result.date_created&&<small className="order-tracker-date">Placed {new Date(result.date_created).toLocaleDateString()}</small>}<div className="order-tracker-items">{result.line_items.map((item,index)=><div className="order-tracker-item" key={`${item.name}-${index}`}>{item.image?<img src={item.image} alt=""/>:<span className="order-tracker-item-placeholder"><ShoppingBag size={17}/></span>}<span><b>{item.name}</b><small>Quantity: {item.quantity}</small></span><strong>{taka(item.total)}</strong></div>)}</div><div className="order-tracker-facts"><span><b>Delivery to</b>{[address,city,result?.shipping?.postcode||result?.billing?.postcode].filter(Boolean).join(', ')||'Address not available'}</span><span><b>Payment</b>{result.payment_method_title||'Payment details unavailable'}</span><span><b>Order total</b>{result.total?taka(result.total):'Price on request'}</span></div></div>}</section></div>;
+}
+
 function MobileNav({ active, setActive, cartCount, onAccount, onShop }) {
   const tabs = [[Laptop,'Home','home'],[Menu,'Shop','shop'],[Sparkles,'Deals','deals'],[CircleUserRound,'Account','account']];
   return <nav className="mobile-nav">{tabs.map(([Icon,label,id]) => <a href={id === 'account' ? '/account' : id==='shop'?'/shop':`#${id}`} onClick={e=>{setActive(id);if(id==='account'){e.preventDefault();onAccount();}if(id==='shop'){e.preventDefault();onShop();}}} className={active === id ? 'active' : ''} key={id}><span className="mobile-tab-icon"><Icon size={20}/>{id === 'shop' && cartCount > 0 && <b>{cartCount}</b>}</span><small>{label}</small></a>)}</nav>;
@@ -290,6 +306,7 @@ function App() {
   const [order, setOrder] = useState(()=>{try{return JSON.parse(sessionStorage.getItem('gf-last-order')||'null');}catch{return null;}});
   const [user, setUser] = useState(null);
   const [modal, setModal] = useState(null);
+  const [orderTrackerOpen,setOrderTrackerOpen]=useState(false);
   const [toast, setToast] = useState('');
   const refreshCatalog=async()=>{try{const response=await fetch('/gf-api/products');if(!response.ok)throw new Error(`HTTP ${response.status}`);const data=await response.json();if(!Array.isArray(data.products)||!Array.isArray(data.categories))throw new Error('Invalid catalog response');setCatalog(data);localStorage.setItem('gf-catalog-cache',JSON.stringify(data));setCatalogError(false);if(window.location.pathname.startsWith('/product/')){const slug=decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1));setSelectedProduct(data.products.find(p=>p.slug===slug||String(p.id)===slug)||null);}}catch{setCatalogError(true);}finally{setLoading(false);}};
   useEffect(() => {
@@ -353,7 +370,7 @@ function App() {
   const scrollShop = () => {document.querySelector('#shop')?.scrollIntoView({behavior:'smooth'}); setActive('shop');};
   const chooseCategory = label => {setSelected(label);setActive('categories');};
   return <div className="app-shell">
-    <Header cartCount={cartCount} active={active} setActive={setActive} query={query} setQuery={setQuery} onCart={()=>setDrawerOpen(true)} onAccount={goAccount} onOpenProduct={openProduct} onStoreLocator={goStoreLocator} onShop={goShop} site={storeConfig.site} navigation={storeConfig.navigation}/>
+    <Header cartCount={cartCount} active={active} setActive={setActive} query={query} setQuery={setQuery} onCart={()=>setDrawerOpen(true)} onAccount={goAccount} onOpenProduct={openProduct} onStoreLocator={goStoreLocator} onTrackOrder={()=>setOrderTrackerOpen(true)} onShop={goShop} site={storeConfig.site} navigation={storeConfig.navigation}/>
     {page==='home'&&<main>
       <div className="hero-wrap wrap"><Hero config={storeConfig.hero}/></div>
       <div className="wrap"><ServiceStrip/><Categories categories={catalog.categories} products={catalog.products} onSelectCategory={openCategory} onAllCategories={goAllCategories}/>
@@ -378,6 +395,7 @@ function App() {
     {page==='account'&&<AccountPage user={user} setUser={setUser} goHome={goHome}/>}
     <Footer config={storeConfig}/><MobileNav active={active} setActive={setActive} cartCount={cartCount} onAccount={goAccount} onShop={goShop}/><WhatsAppFloat/>
     {toast && <div className="toast"><span><Check size={15}/></span>{toast}</div>}
+    {orderTrackerOpen&&<OrderTrackerDialog close={()=>setOrderTrackerOpen(false)}/>}
     <CartDrawer open={drawerOpen} close={()=>setDrawerOpen(false)} cart={cart} updateQty={updateQty} remove={removeFromCart} checkout={goCheckout} continueShopping={goHome}/>
   </div>;
 }

@@ -783,6 +783,44 @@ app.get('/gf-api/search', async (req, res) => {
   }
 });
 
+app.post('/gf-api/order-tracking', async (req, res) => {
+  const orderLookup = String(req.body?.order_id || '').trim().replace(/^#/, '');
+  const submittedPhone = String(req.body?.phone || '').replace(/\D/g, '').replace(/^880/, '0');
+  if (!orderLookup || !submittedPhone) return res.status(400).json({ error: 'Enter your order ID and phone number.' });
+  if (orderLookup.length > 40 || submittedPhone.length < 10 || submittedPhone.length > 15) return res.status(400).json({ error: 'Check the order ID and phone number and try again.' });
+  if (!key || !secret) return res.status(503).json({ error: 'Order tracking is temporarily unavailable.' });
+  try {
+    let order = null;
+    if (/^\d+$/.test(orderLookup)) {
+      const response = await wooFetch(`orders/${encodeURIComponent(orderLookup)}`, { signal: AbortSignal.timeout(15000) });
+      if (response.ok) order = await response.json();
+    }
+    if (!order) {
+      const response = await wooFetch(`orders?search=${encodeURIComponent(orderLookup)}&per_page=20`, { signal: AbortSignal.timeout(15000) });
+      if (response.ok) {
+        const matches = await response.json();
+        order = matches.find(item => String(item.number) === orderLookup || String(item.id) === orderLookup) || null;
+      }
+    }
+    const normalizePhone = value => String(value || '').replace(/\D/g, '').replace(/^880/, '0');
+    const savedPhones = [order?.billing?.phone, order?.shipping?.phone].map(normalizePhone).filter(Boolean);
+    if (!order || !savedPhones.includes(submittedPhone)) return res.status(404).json({ error: 'We could not find an order with that ID and phone number.' });
+    const catalogProducts = productCatalogCache.data?.products || [];
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      number: order.number, status: order.status, date_created: order.date_created,
+      total: order.total, currency: order.currency, payment_method_title: order.payment_method_title,
+      billing: { first_name: order.billing?.first_name, last_name: order.billing?.last_name, phone: order.billing?.phone, email: order.billing?.email, address_1: order.billing?.address_1, city: order.billing?.city, postcode: order.billing?.postcode },
+      shipping: { first_name: order.shipping?.first_name, last_name: order.shipping?.last_name, address_1: order.shipping?.address_1, city: order.shipping?.city, postcode: order.shipping?.postcode },
+      shipping_total: order.shipping_total,
+      line_items: (order.line_items || []).map(item => ({ name: item.name, quantity: item.quantity, total: item.total, image: catalogProducts.find(product => Number(product.id) === Number(item.product_id))?.images?.[0]?.src || '' })),
+    });
+  } catch (error) {
+    console.error('WooCommerce order tracking failed:', error.message);
+    res.status(502).json({ error: 'Order tracking is temporarily unavailable. Please try again shortly.' });
+  }
+});
+
 app.post('/gf-api/orders', async (req, res) => {
   if (!key || !secret) return res.status(503).json({ error: 'WooCommerce API credentials are not configured.' });
   const { customer, line_items, payment_method, create_account, password, bkash_sender_phone, bkash_transaction_id } = req.body || {};

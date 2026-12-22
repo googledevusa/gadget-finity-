@@ -27,7 +27,7 @@ export default function StorefrontCustomizer() {
   const [uploading,setUploading]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
-  const loadCategories=async()=>{setCategoriesLoading(true);setCategoriesError('');try{const catalog=await safeError(await fetch('/gf-api/categories',{cache:'no-store'}));if(!Array.isArray(catalog.categories))throw new Error('The category response was invalid.');setCategories(catalog.categories);}catch(reason){setCategoriesError(reason.message||'WooCommerce categories are unavailable.');}finally{setCategoriesLoading(false);}};
+  const loadCategories=async()=>{setCategoriesLoading(true);setCategoriesError('');try{let result;try{result=await safeError(await fetch('/gf-api/categories',{cache:'no-store'}));}catch{const catalog=await safeError(await fetch('/gf-api/products',{cache:'no-store'}));if(!Array.isArray(catalog.categories))throw new Error('The WooCommerce catalog did not include categories.');result=catalog;}if(!Array.isArray(result.categories))throw new Error('The category response was invalid.');setCategories(result.categories);}catch(reason){setCategoriesError(`${reason.message||'WooCommerce categories are unavailable.'} Check the WooCommerce API connection and try again.`);}finally{setCategoriesLoading(false);}};
   useEffect(()=>{
     let active=true;
     fetch('/gf-api/store-config').then(safeError)

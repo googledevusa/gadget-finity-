@@ -655,7 +655,7 @@ app.get('/gf-api/categories', async (_req, res) => {
   try {
     const categories = [];
     for (let page = 1; page <= 10; page += 1) {
-      const response = await wooFetch(`products/categories?per_page=100&page=${page}`);
+      const response = await wooFetch(`products/categories?per_page=100&page=${page}`, { signal: AbortSignal.timeout(30000) });
       if (!response.ok) throw new Error(`WooCommerce categories returned ${response.status}`);
       const batch = await response.json();
       if (!Array.isArray(batch)) throw new Error('WooCommerce returned an invalid category list.');

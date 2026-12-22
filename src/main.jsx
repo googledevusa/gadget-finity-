@@ -17,6 +17,7 @@ import './styles.css';
 import './shop-pages.css';
 import './shop-catalog.css';
 import './product-image-sizing.css';
+import './header-shop.css';
 
 const FALLBACK_PHOTO = 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=850&q=82';
 const money = value => value ? `৳ ${Number(value).toLocaleString('en-BD')}` : '';
@@ -92,6 +93,7 @@ function Header({ cartCount, active, setActive, query, setQuery, onCart, onAccou
         <div className="search-wrap"><label className="searchbox"><Search size={17} /><input value={query} onFocus={() => setSearchFocused(true)} onBlur={() => setTimeout(() => setSearchFocused(false), 140)} onKeyDown={searchKeyDown} onChange={e => setQuery(e.target.value)} placeholder="What are you looking for?" aria-autocomplete="list" aria-expanded={searchFocused && suggestions.length > 0}/><kbd>⌘ K</kbd><button type="button" aria-label="Search" onClick={() => { if (suggestions[0]) chooseSuggestion(suggestions[0]); else setSearchFocused(true); }}><ArrowRight size={16}/></button></label>{searchResults()}</div>
         <div className="header-actions">
           <button className="icon-button search-toggle" aria-label="Open search" onClick={() => setSearchOpen(!searchOpen)}><Search size={21} /></button>
+          <button className="header-shop-button" onClick={onShop}><ArrowUpRight size={15}/><span>Shop all</span></button>
           <button className="icon-button wishlist" aria-label="Wishlist"><Heart size={20} /></button>
           <button className="icon-button account" aria-label="My account" onClick={onAccount}><CircleUserRound size={20} /></button>
           <button className="cart-button" onClick={onCart}><ShoppingBag size={19}/><span>Bag</span><b>{cartCount}</b></button>
@@ -183,13 +185,13 @@ function sortSectionProducts(products, sort) {
   return ordered;
 }
 
-function ProductRail({ section, sectionIndex, products, addToCart, onOpen, emptyMessage }) {
+function ProductRail({ section, sectionIndex, products, addToCart, onOpen, onViewAll, emptyMessage }) {
   const { id, title, accent, eyebrow, note, layout='rail', bannerImage, bannerTitle, bannerHeadline, bannerButtonText, bannerButtonUrl } = section;
   const hasBanner = Boolean(bannerImage || bannerTitle || bannerHeadline || (bannerButtonText && bannerButtonUrl));
   const railId = `rail-${String(id||title).replace(/\W/g, '').toLowerCase()}`;
   const scroll = direction => document.getElementById(railId)?.scrollBy({left: direction * 320, behavior:'smooth'});
   return <section className={`product-section product-section--${layout}`} id={sectionIndex===0?'shop':undefined}>
-    <div className="rail-heading"><SectionHeading eyebrow={eyebrow} title={title} accent={accent} note={note} link="See everything"/><div className="rail-controls">{layout==='rail'&&<><button onClick={() => scroll(-1)} aria-label="Scroll left"><ArrowLeft size={17}/></button><button onClick={() => scroll(1)} aria-label="Scroll right"><ArrowRight size={17}/></button></>}</div></div>
+    <div className="rail-heading"><SectionHeading eyebrow={eyebrow} title={title} accent={accent} note={note} link="See everything" onLink={onViewAll}/><div className="rail-controls">{layout==='rail'&&<><button onClick={() => scroll(-1)} aria-label="Scroll left"><ArrowLeft size={17}/></button><button onClick={() => scroll(1)} aria-label="Scroll right"><ArrowRight size={17}/></button></>}</div></div>
     {products.length ? <div className={layout==='grid'?'product-section-grid':'product-rail'} id={railId}>{products.map((p,i) => <ProductCard key={p.id} product={p} index={i} addToCart={addToCart} onOpen={onOpen}/>)}</div> : <div className="empty-state"><span>✳</span><b>{emptyMessage || 'Good things are on their way.'}</b><small>Give us a little moment, or try another category.</small></div>}
     {hasBanner&&<aside className={`section-banner${bannerImage?' section-banner--image':''}`} style={bannerImage?{'--section-banner-image':`url("${bannerImage}")`}:undefined}><div className="section-banner-copy">{bannerTitle&&<span>{bannerTitle}</span>}{bannerHeadline&&<h3>{bannerHeadline}</h3>}{bannerButtonText&&bannerButtonUrl&&<a href={bannerButtonUrl}>{bannerButtonText}<ArrowUpRight size={16}/></a>}</div></aside>}
   </section>;
@@ -337,13 +339,14 @@ function App() {
   const cartCount=cart.reduce((sum,item)=>sum+item.quantity,0);
   const visibleProducts = filtered;
   const homeProductSections=(storeConfig.productSections||[]).map((section,index)=>{
+    const category=catalog.categories.find(item=>String(item.id)===String(section.categoryId));
     let products=visibleProducts;
     if(section.categoryId){
       const selectedCategoryExists=catalog.categories.some(category=>String(category.id)===String(section.categoryId));
       if(selectedCategoryExists)products=products.filter(product=>product.categories?.some(category=>String(category.id)===String(section.categoryId)));
     }
     products=sortSectionProducts(products,section.sort).slice(Number(section.offset)||0,(Number(section.offset)||0)+(Number(section.limit)||6));
-    return {section,index,products};
+    return {section,index,products,category};
   });
   const scrollShop = () => {document.querySelector('#shop')?.scrollIntoView({behavior:'smooth'}); setActive('shop');};
   const chooseCategory = label => {setSelected(label);setActive('categories');};
@@ -353,7 +356,7 @@ function App() {
       <div className="hero-wrap wrap"><Hero config={storeConfig.hero}/></div>
       <div className="wrap"><ServiceStrip/><Categories categories={catalog.categories} products={catalog.products} onSelectCategory={openCategory} onAllCategories={goAllCategories}/>
         {catalogError&&catalog.products.length===0&&<CatalogLoadError onRetry={refreshCatalog}/>}
-        {homeProductSections.map(({section,index,products})=><ProductRail key={section.id} section={{...section,...(query?{title:'Found your',accent:'search.',note:`A few good things for “${query}”.`}:{})}} sectionIndex={index} products={products} addToCart={addToCart} onOpen={openProduct} emptyMessage={loading?'Finding your next favourite…':'No products found in this section yet.'}/>)}
+        {homeProductSections.map(({section,index,products,category})=><ProductRail key={section.id} section={{...section,...(query?{title:'Found your',accent:'search.',note:`A few good things for “${query}”.`}:{})}} sectionIndex={index} products={products} addToCart={addToCart} onOpen={openProduct} onViewAll={()=>category?openCategory(category):goShop()} emptyMessage={loading?'Finding your next favourite…':'No products found in this section yet.'}/>)}
         <div className="collection-strip"><div className="collection-content"><span className="section-kicker">A FEW THINGS WE LOVE</span><h2>Make space for<br/><em>the good stuff.</em></h2><p>From your desk to your downtime, the little things can make a big difference.</p><button className="button button--light" onClick={scrollShop}>Take a peek<span><ArrowUpRight size={16}/></span></button></div><div className="collection-photo"><img className="collection-img" src="https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=1500&q=85" alt="A bright, creative workspace" onError={e=>e.currentTarget.style.display="none"}/><div className="photo-label"><i/> A LITTLE INSPIRATION</div></div><span className="collection-seal">GOOD<br/>THINGS<br/>INSIDE <ArrowDownRight size={18}/></span></div>
         <OfferBanner onShop={scrollShop}/>
         <StoryAndFeatures/>

@@ -650,6 +650,28 @@ app.post('/gf-api/admin/logo', requireAdmin, express.raw({ type: ['image/png', '
   }
 });
 
+app.get('/gf-api/categories', async (_req, res) => {
+  if (!key || !secret) return res.status(503).json({ error: 'WooCommerce API credentials are not configured.' });
+  try {
+    const categories = [];
+    for (let page = 1; page <= 10; page += 1) {
+      const response = await wooFetch(`products/categories?per_page=100&page=${page}`);
+      if (!response.ok) throw new Error(`WooCommerce categories returned ${response.status}`);
+      const batch = await response.json();
+      if (!Array.isArray(batch)) throw new Error('WooCommerce returned an invalid category list.');
+      categories.push(...batch);
+      if (batch.length < 100 || (Number(response.headers.get('x-wp-totalpages')) && page >= Number(response.headers.get('x-wp-totalpages')))) break;
+    }
+    const usableCategories = categories.filter(category => Number(category.id) > 0 && category.slug !== 'uncategorized');
+    usableCategories.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    res.set('Cache-Control', 'no-store');
+    res.json({ categories: usableCategories, source: 'woocommerce' });
+  } catch (error) {
+    console.error('WooCommerce category request failed:', error.message);
+    res.status(502).json({ error: 'WooCommerce categories could not be loaded.' });
+  }
+});
+
 app.get('/gf-api/products', async (_req, res) => {
   if (!key || !secret) return res.status(503).json({ error: 'WooCommerce API credentials are not configured.' });
   try {

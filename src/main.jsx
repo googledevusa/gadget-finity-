@@ -271,7 +271,7 @@ function App() {
   const [catalog, setCatalog] = useState(()=>{try{const saved=JSON.parse(localStorage.getItem('gf-catalog-cache')||'null');return saved&&Array.isArray(saved.products)?saved:{products:[],categories:[]};}catch{return {products:[],categories:[]};}});
   const [catalogError,setCatalogError]=useState(false);
   const [storeConfig,setStoreConfig] = useState(defaultStoreConfig);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(()=>{try{return !JSON.parse(localStorage.getItem('gf-catalog-cache')||'null')?.products?.length;}catch{return true;}});
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('All');
   const [active, setActive] = useState('home');
@@ -286,7 +286,7 @@ function App() {
   const [user, setUser] = useState(null);
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState('');
-  const refreshCatalog=async()=>{try{const response=await fetch('/gf-api/products',{cache:'no-store'});if(!response.ok)throw new Error(`HTTP ${response.status}`);const data=await response.json();if(!Array.isArray(data.products)||!Array.isArray(data.categories))throw new Error('Invalid catalog response');setCatalog(data);localStorage.setItem('gf-catalog-cache',JSON.stringify(data));setCatalogError(false);if(window.location.pathname.startsWith('/product/')){const slug=decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1));setSelectedProduct(data.products.find(p=>p.slug===slug||String(p.id)===slug)||null);}}catch{setCatalogError(true);}finally{setLoading(false);}};
+  const refreshCatalog=async()=>{try{const response=await fetch('/gf-api/products');if(!response.ok)throw new Error(`HTTP ${response.status}`);const data=await response.json();if(!Array.isArray(data.products)||!Array.isArray(data.categories))throw new Error('Invalid catalog response');setCatalog(data);localStorage.setItem('gf-catalog-cache',JSON.stringify(data));setCatalogError(false);if(window.location.pathname.startsWith('/product/')){const slug=decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1));setSelectedProduct(data.products.find(p=>p.slug===slug||String(p.id)===slug)||null);}}catch{setCatalogError(true);}finally{setLoading(false);}};
   useEffect(() => {
     refreshCatalog();
     const onFocus=()=>refreshCatalog();
@@ -323,7 +323,7 @@ function App() {
   const updateQty=(id,quantity)=>setCart(items=>quantity<1?items.filter(item=>item.id!==id):items.map(item=>item.id===id?{...item,quantity}:item));
   const removeFromCart=id=>setCart(items=>items.filter(item=>item.id!==id));
   const navigate=(next,path)=>{setPage(next);window.history.pushState({page:next},'',path);window.scrollTo({top:0,behavior:'smooth'});};
-  const openProduct=product=>{setSelectedProduct(product);navigate('product',`/product/${product.slug||product.id}`);};
+  const openProduct=product=>{setSelectedProduct(product);navigate('product',`/product/${product.slug||product.id}`);if(!product.description&&!product.attributes){fetch(`/gf-api/products/${product.id}`).then(response=>response.ok?response.json():null).then(details=>{if(details)setSelectedProduct(current=>current?.id===product.id?{...current,...details}:current);}).catch(()=>{});}};
   const goHome=()=>{setDrawerOpen(false);navigate('home','/');};
   const goCart=()=>{setDrawerOpen(false);navigate('cart','/cart');};
   const goCheckout=()=>{setDrawerOpen(false);navigate('checkout','/checkout');};

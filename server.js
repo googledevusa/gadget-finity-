@@ -32,6 +32,7 @@ const pocketBaseMediaCollection = 'gf_storefront_media';
 let pocketBaseAuth = { token: '', expiresAt: 0 };
 let pocketBaseCollectionReady;
 let pocketBaseMediaCollectionReady;
+let productCatalogCache = { data: null, expiresAt: 0 };
 const key = process.env.WC_CONSUMER_KEY;
 const secret = process.env.WC_CONSUMER_SECRET;
 const accountSessions = new Map();
@@ -701,11 +702,17 @@ app.get('/gf-api/categories', async (_req, res) => {
 
 app.get('/gf-api/products', async (_req, res) => {
   if (!key || !secret) return res.status(503).json({ error: 'WooCommerce API credentials are not configured.' });
+  if (productCatalogCache.data && productCatalogCache.expiresAt > Date.now()) {
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    return res.json(productCatalogCache.data);
+  }
   try {
+    const productFields = 'id,name,slug,permalink,date_created,sku,price,regular_price,on_sale,stock_status,images,categories,menu_order';
+    const categoryFields = 'id,name,slug,parent,image,count,menu_order';
     const request = endpoint => wooFetch(endpoint, { signal: AbortSignal.timeout(20000) });
     const [productsResponse, categoriesResponse] = await Promise.all([
-      request('products?per_page=100&page=1&status=publish'),
-      request('products/categories?per_page=100&page=1'),
+      request(`products?per_page=100&page=1&status=publish&_fields=${productFields}`),
+      request(`products/categories?per_page=100&page=1&_fields=${categoryFields}`),
     ]);
     if (!productsResponse.ok) throw new Error(`Products API returned ${productsResponse.status}`);
     const [firstProducts, firstCategories] = await Promise.all([
@@ -714,8 +721,8 @@ app.get('/gf-api/products', async (_req, res) => {
     const productPages = Math.min(20, Number(productsResponse.headers.get('x-wp-totalpages')) || 1);
     const categoryPages = categoriesResponse.ok ? Math.min(10, Number(categoriesResponse.headers.get('x-wp-totalpages')) || 1) : 0;
     const [laterProducts, laterCategories] = await Promise.all([
-      Promise.all(Array.from({ length: productPages - 1 }, (_, index) => request(`products?per_page=100&page=${index + 2}&status=publish`))),
-      Promise.all(Array.from({ length: categoryPages - 1 }, (_, index) => request(`products/categories?per_page=100&page=${index + 2}`))),
+      Promise.all(Array.from({ length: productPages - 1 }, (_, index) => request(`products?per_page=100&page=${index + 2}&status=publish&_fields=${productFields}`))),
+      Promise.all(Array.from({ length: categoryPages - 1 }, (_, index) => request(`products/categories?per_page=100&page=${index + 2}&_fields=${categoryFields}`))),
     ]);
     if (laterProducts.some(response => !response.ok)) throw new Error('A WooCommerce product page could not be loaded.');
     const [productGroups, categoryGroups] = await Promise.all([
@@ -724,11 +731,28 @@ app.get('/gf-api/products', async (_req, res) => {
     ]);
     const products = [firstProducts, ...productGroups].flat();
     const categories = [firstCategories, ...categoryGroups].flat();
-    res.set('Cache-Control', 'no-store');
-    res.json({ products, categories, source: 'woocommerce' });
+    const data = { products, categories, source: 'woocommerce' };
+    productCatalogCache = { data, expiresAt: Date.now() + 60_000 };
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    res.json(data);
   } catch (error) {
     console.error('WooCommerce request failed:', error.message);
     res.status(502).json({ error: 'The product catalog could not be reached.' });
+  }
+});
+
+app.get('/gf-api/products/:id', async (req, res) => {
+  if (!key || !secret) return res.status(503).json({ error: 'WooCommerce API credentials are not configured.' });
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'A valid product ID is required.' });
+  try {
+    const response = await wooFetch(`products/${id}`, { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) return res.status(response.status === 404 ? 404 : 502).json({ error: 'Product details could not be loaded.' });
+    res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
+    res.json(await response.json());
+  } catch (error) {
+    console.error('WooCommerce product detail request failed:', error.message);
+    res.status(502).json({ error: 'Product details could not be loaded.' });
   }
 });
 

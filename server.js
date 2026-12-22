@@ -809,11 +809,8 @@ app.post('/gf-api/orders', async (req, res) => {
     return res.status(400).json({ error: 'Choose a password with at least 8 characters to create an account.' });
   }
   try {
-    const auth = Buffer.from(`${key}:${secret}`).toString('base64');
     const productChecks = await Promise.all(line_items.map(async item => {
-      const response = await fetch(`${apiRoot}/wp-json/wc/v3/products/${Number(item.product_id)}`, {
-        headers: { Authorization: `Basic ${auth}` }, signal: AbortSignal.timeout(15000),
-      });
+      const response = await wooFetch(`products/${Number(item.product_id)}`, { signal: AbortSignal.timeout(15000) });
       if (!response.ok) return null;
       return response.json();
     }));
@@ -824,9 +821,8 @@ app.post('/gf-api/orders', async (req, res) => {
       email: customer.email, phone: customer.phone, address_1: customer.address_1,
       city: customer.city, postcode: customer.postcode || '', country: 'BD',
     };
-    const response = await fetch(`${apiRoot}/wp-json/wc/v3/orders`, {
+    const response = await wooFetch('orders', {
       method: 'POST',
-      headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         payment_method: isBkashPayment ? 'bkash' : payment_method === 'bacs' ? 'bacs' : 'cod',
         payment_method_title: isBkashPayment ? 'bKash Send Money (awaiting verification)' : payment_method === 'bacs' ? 'Direct bank transfer' : 'Cash on delivery',
@@ -850,9 +846,8 @@ app.post('/gf-api/orders', async (req, res) => {
     if (needsPriceConfirmation) adminNotes.push('Storefront order needs product price confirmation before processing.');
     if (isBkashPayment) adminNotes.push(`Customer submitted bKash Send Money details; payment is NOT verified. Sender number: ${bkashSenderPhone}. Transaction ID: ${bkashTransactionId}. Verify the transaction in bKash before marking the order paid.`);
     if (adminNotes.length) {
-      const noteResponse = await fetch(`${apiRoot}/wp-json/wc/v3/orders/${order.id}/notes`, {
+      const noteResponse = await wooFetch(`orders/${order.id}/notes`, {
         method: 'POST',
-        headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ note: adminNotes.join(' '), customer_note: false }),
         signal: AbortSignal.timeout(10000),
       });
@@ -864,9 +859,8 @@ app.post('/gf-api/orders', async (req, res) => {
     let account = null;
     if (create_account) {
       try {
-        const customerResponse = await fetch(`${apiRoot}/wp-json/wc/v3/customers`, {
+        const customerResponse = await wooFetch('customers', {
           method: 'POST',
-          headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             email: billing.email, password,
             first_name: billing.first_name, last_name: billing.last_name,
@@ -883,9 +877,8 @@ app.post('/gf-api/orders', async (req, res) => {
           accountCreated = true;
           account = customerView(createdCustomer);
           startSession(res, createdCustomer);
-          const linkResponse = await fetch(`${apiRoot}/wp-json/wc/v3/orders/${order.id}`, {
+          const linkResponse = await wooFetch(`orders/${order.id}`, {
             method: 'PUT',
-            headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({ customer_id: createdCustomer.id }),
             signal: AbortSignal.timeout(15000),
           });
